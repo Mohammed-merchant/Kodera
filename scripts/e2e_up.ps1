@@ -80,7 +80,9 @@ scp @opts (Join-Path $root "scripts\e2e_server.sh") "${target}:/root/e2e_server.
 ssh @opts $target "chmod 600 /root/kodera-secrets/*"
 
 Step "Building the server (runs on the server; safe if this window closes)"
-ssh @opts $target "pgrep -f e2e_server.sh >/dev/null || (setsid nohup bash /root/e2e_server.sh > /root/e2e-up.log 2>&1 < /dev/null &)"
+# A pid file, not pgrep -f: pgrep would also match this ssh command's own shell.
+$running = 'p=$(cat /root/e2e-up.pid 2>/dev/null) && kill -0 $p 2>/dev/null'
+ssh @opts $target "$running || (setsid nohup bash /root/e2e_server.sh > /root/e2e-up.log 2>&1 < /dev/null & echo `$! > /root/e2e-up.pid)"
 $shown = 0
 $start = Get-Date
 while ($true) {
@@ -92,8 +94,8 @@ while ($true) {
         $text = $lines -join "`n"
         if ($text -match "==> LIVE:") { break }
         if ($text -match "FAILED near line|ERROR:") {
-            $running = ssh @opts $target "pgrep -f e2e_server.sh >/dev/null && echo yes" 2>$null
-            if (-not $running) { Fail "the build stopped (see above). Fix it and run this command again: it resumes." }
+            $alive = ssh @opts $target "$running && echo yes" 2>$null
+            if (-not $alive) { Fail "the build stopped (see above). Fix it and run this command again: it resumes." }
         }
     }
     if (((Get-Date) - $start).TotalMinutes -gt 50) { Fail "still not done after 50 minutes: ssh $target 'tail -50 /root/e2e-up.log'" }

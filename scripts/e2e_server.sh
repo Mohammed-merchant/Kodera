@@ -123,6 +123,7 @@ cat > /etc/systemd/system/kodera-ngrok.service <<EOF
 Description=ngrok tunnel for Kodera
 After=network-online.target docker.service
 [Service]
+EnvironmentFile=/root/kodera-secrets/ngrok.env
 ExecStart=/usr/local/bin/ngrok http 127.0.0.1:8000 --url $NGROK_URL --log stdout
 Restart=always
 RestartSec=3
