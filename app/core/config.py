@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     # Off by default: calls only hear the greeting. Turn on to open the audio stream.
     twilio_stream_enabled: bool = False
     # Hard limit per call so a stuck call cannot burn the Twilio balance.
-    max_call_seconds: int = 120
+    max_call_seconds: int = 420  # 7 min: a family booking takes several minutes
 
     llm_base_url: str = "http://localhost:8001/v1"
     llm_api_key: SecretStr = SecretStr("")

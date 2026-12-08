@@ -230,7 +230,7 @@ step_env() {
   cat > "$MS/.env" <<EOF
 # Written by bootstrap_e2e.sh. Contains a secret: do not share or commit.
 MODEL_SERVER_API_KEY=$MODEL_SERVER_API_KEY
-BIND_HOST=127.0.0.1
+BIND_HOST=${BIND_HOST:-127.0.0.1}
 GATEWAY_PORT=$PORT
 NGROK_URL=$NGROK_URL
 PRELOAD=true
