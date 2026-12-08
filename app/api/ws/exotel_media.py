@@ -62,10 +62,14 @@ async def exotel_media_stream(
     ws: WebSocket, settings: Annotated[Settings, Depends(get_settings)], lang: str | None = None
 ) -> None:
     # Refuse before accepting: wrong carrier or missing/wrong credentials.
-    if settings.call_provider != "exotel" or not exotel_provider.verify_basic_auth(
-        ws.headers.get("authorization"),
-        settings.exotel_api_key.get_secret_value(),
-        settings.exotel_api_token.get_secret_value(),
+    auth = ws.headers.get("authorization")
+    accounts = [
+        (settings.exotel_api_key, settings.exotel_api_token),
+        (settings.exotel_alt_api_key, settings.exotel_alt_api_token),
+    ]
+    if settings.call_provider != "exotel" or not any(
+        exotel_provider.verify_basic_auth(auth, k.get_secret_value(), t.get_secret_value())
+        for k, t in accounts
     ):
         log.warning("exotel_ws_rejected")
         await ws.close(code=POLICY_VIOLATION)

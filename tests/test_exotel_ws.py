@@ -255,3 +255,17 @@ def test_the_menu_language_reaches_the_agent(
     finally:
         app.dependency_overrides.clear()
     assert seen == [expected]
+
+
+def test_second_account_key_is_accepted_for_the_handshake(client: TestClient) -> None:
+    """A Voicebot URL may carry the key of the other Exotel account (EXOTEL_ALT_*)."""
+    app.dependency_overrides[get_settings] = lambda: _settings(
+        exotel_alt_api_key=SecretStr("alt-key"), exotel_alt_api_token=SecretStr("alt-token")
+    )
+    alt = {"Authorization": "Basic " + base64.b64encode(b"alt-key:alt-token").decode()}
+    with connect(client, alt) as ws:
+        ws.close()
+    with pytest.raises(WebSocketDisconnect), connect(client, {
+        "Authorization": "Basic " + base64.b64encode(b"alt-key:wrong").decode()
+    }):
+        pass

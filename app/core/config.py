@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     exotel_api_token: SecretStr = SecretStr("")
     exotel_account_sid: str = ""
     exotel_phone_number: str = ""  # your ExoPhone
+    # A second Exotel account whose Voicebot URL may carry its own key (e.g. while moving from an
+    # old account to a new one). Accepted only for the WebSocket login.
+    exotel_alt_api_key: SecretStr = SecretStr("")
+    exotel_alt_api_token: SecretStr = SecretStr("")
     # Secret put in the Passthru URL as ?token=... (Exotel documents no webhook signature).
     exotel_webhook_secret: SecretStr = SecretStr("")
     # Optional comma-separated allowlist of Exotel source IPs (ask Exotel support for them).
