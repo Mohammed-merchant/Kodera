@@ -11,6 +11,7 @@ that import.
 
 import asyncio
 import contextlib
+import re
 import time
 from collections.abc import AsyncIterable, AsyncIterator
 from typing import Any
@@ -35,6 +36,10 @@ FRAME_SECONDS = 0.1  # ready-made audio is handed to the session in 100 ms frame
 # Gemma 4's internal markers: a reply that starts with them is a stuck loop, not an answer.
 LOOP_MARKERS = ("<|channel>", "<channel|>")
 LOOP_NUDGE = "Reply to the caller now (or call a tool). Do not think first."
+# No output from the model after this long usually means it is preparing a tool call (a
+# schedule lookup or a booking, 2-3 s): the caller hears "one moment" now instead of silence.
+FILLER_AFTER_SECONDS = 1.0
+_END = object()
 
 
 def _loop_start(raw: str) -> bool | None:
@@ -95,6 +100,57 @@ def warm_up() -> None:
     create_vad()
 
 
+async def warm_llm(settings: Settings, factory: async_sessionmaker[AsyncSession]) -> None:
+    """Send the real system prompt and tools to the model once at startup. The model server then
+    has them in its cache, so the first caller's first answer is fast (without it, it took 17 s
+    after a restart and timed out once)."""
+    from livekit.agents import llm
+
+    from app.pipeline.services import create_llm
+    from app.pipeline.tools import build_tools
+
+    prompt = build_system_prompt(
+        settings, schedule_from_settings(settings).now(), await doctor_list(settings)
+    )
+    ctx = llm.ChatContext.empty()
+    ctx.add_message(role="system", content=prompt)
+    ctx.add_message(role="assistant", content=build_greeting(settings))
+    ctx.add_message(role="user", content="Hello?")
+    tools = build_tools(settings, factory, caller_number="", call_sid="warm-up")
+    started = time.perf_counter()
+    for attempt in (1, 2, 3):
+        try:
+            async with asyncio.timeout(90):
+                async with create_llm(settings).chat(chat_ctx=ctx, tools=tools) as stream:
+                    async for _ in stream:
+                        pass
+            log.info("llm_warmed_up", ms=_seconds_to_ms(time.perf_counter() - started))
+            return
+        except Exception as exc:  # the model server may still be starting
+            log.warning("llm_warm_up_retry", attempt=attempt, error=type(exc).__name__)
+            await asyncio.sleep(20)
+
+
+# Callers usually say their name in a few words; this finds "my name is Mohammed Merchant",
+# "this is Abbas", "I am Sara" (not "I am not feeling well": the name must start with a capital).
+_NAME_RE = re.compile(
+    r"\b(?i:my name is|my name's|name is|this is|i am|i'm)\s+"
+    r"((?:[A-Z][a-zA-Z.'-]+)(?:\s+[A-Z][a-zA-Z.'-]+){0,2})"
+)
+_NOT_NAMES = {"Calling", "Feeling", "Not", "Having", "Doctor", "Dr", "Okay", "Fine", "Sorry"}
+
+
+def caller_name(texts: list[str]) -> str | None:
+    """The newest name the caller gave for themselves, or None."""
+    found = None
+    for text in texts:
+        for match in _NAME_RE.finditer(text):
+            name = match.group(1).strip(" .")
+            if name.split()[0].strip(".") not in _NOT_NAMES:
+                found = name
+    return found
+
+
 async def _pcm_frames(pcm: bytes, sample_rate: int) -> AsyncIterator[Any]:
     """Ready-made 16-bit mono PCM as LiveKit audio frames."""
     from livekit import rtc
@@ -146,7 +202,45 @@ def _make_agent_class() -> type:
                 if first_spoken is None:
                     first_spoken = time.perf_counter() - started
 
-            async for chunk in self._model_stream(chat_ctx, tools, model_settings):
+            # The model sometimes forgets a name said early in the call and asks again: remind it.
+            name = caller_name([
+                m.text_content or "" for m in chat_ctx.items
+                if isinstance(m, llm.ChatMessage) and m.role == "user"
+            ])  # fmt: skip
+            if name:
+                chat_ctx = chat_ctx.copy()
+                chat_ctx.add_message(
+                    role="system",
+                    content=f"The caller already said their name: {name}. Use it for the booking "
+                    "and never ask for the name again (unless booking for someone else).",
+                )
+
+            stream = aiter(self._model_stream(chat_ctx, tools, model_settings))
+            first = asyncio.ensure_future(anext(stream, _END))
+            try:
+                # Not after a tool answered (the caller already heard "one moment" then).
+                after_tool = bool(chat_ctx.items) and chat_ctx.items[-1].type in (
+                    "function_call",
+                    "function_call_output",
+                )
+                await asyncio.wait({first}, timeout=FILLER_AFTER_SECONDS)
+                if not first.done() and not after_tool:
+                    # Slow start = a tool call is being prepared: say "one moment" right away.
+                    filler_said = True
+                    mark_spoken()
+                    yield self._filler
+                head = await first
+            finally:
+                if not first.done():
+                    first.cancel()
+
+            async def chunks() -> AsyncIterator[Any]:
+                if head is not _END:
+                    yield head
+                async for rest in stream:
+                    yield rest
+
+            async for chunk in chunks():
                 if first_output is None and (
                     isinstance(chunk, str)
                     or (isinstance(chunk, llm.ChatChunk) and chunk.delta is not None

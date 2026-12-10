@@ -1,6 +1,7 @@
 """The reply guard streams: a harmless opening clause goes to the voice early, the rest of the
 reply is still checked sentence by sentence."""
 
+import asyncio
 from typing import Any
 
 from app.pipeline.guards import SAFE_NO_ADVICE, SAFE_NOT_BOOKED, ReplyGuard
@@ -90,3 +91,46 @@ async def test_a_stuck_gemma_reply_is_restarted_once(monkeypatch: Any) -> None:
         if stuck:  # the retry carried the nudge as a system message
             last = contexts[1].items[-1]
             assert last.role == "system" and last.text_content == voice_pipeline.LOOP_NUDGE
+
+
+def test_the_callers_name_is_found_in_what_they_said() -> None:
+    from app.pipeline.voice_pipeline import caller_name
+
+    assert caller_name(["My name is Mohammed and I have fever."]) == "Mohammed"
+    assert caller_name(["Hi", "I already told you, my name is Mohammed Merchant."]) == (
+        "Mohammed Merchant"
+    )
+    assert caller_name(["this is Abbas."]) == "Abbas"
+    assert caller_name(["I am not feeling well", "I want to see Dr. Robert."]) is None
+
+
+async def test_a_slow_start_plays_one_moment_and_a_known_name_is_passed_on(
+    monkeypatch: Any,
+) -> None:
+    """No output after FILLER_AFTER_SECONDS: the caller hears the filler at once. A name the
+    caller said earlier reaches the model as a reminder, so it is not asked again."""
+    from livekit.agents import Agent, llm
+
+    from app.pipeline import voice_pipeline
+
+    seen: list[Any] = []
+
+    async def fake_llm_node(self: Any, ctx: Any, tools: Any, settings: Any) -> Any:
+        seen.append(ctx)
+        await asyncio.sleep(self.delay)
+        yield "Booked."
+
+    monkeypatch.setattr(Agent.default, "llm_node", fake_llm_node)
+    monkeypatch.setattr(voice_pipeline, "FILLER_AFTER_SECONDS", 0.05)
+    agent_cls = voice_pipeline._agent_cls()
+    for delay, filler in ((0.2, True), (0.0, False)):
+        seen.clear()
+        agent = agent_cls(recorder=FakeRecorder(), instructions="test", filler="One moment.")
+        agent.delay = delay
+        ctx = llm.ChatContext.empty()
+        ctx.add_message(role="user", content="My name is Mohammed and I have fever.")
+        out = [c async for c in agent.llm_node(ctx, [], None) if isinstance(c, str)]
+        assert (out[0] == "One moment.") is filler
+        assert "Booked." in "".join(out)
+        reminder = seen[0].items[-1]
+        assert reminder.role == "system" and "Mohammed" in reminder.text_content

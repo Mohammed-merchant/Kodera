@@ -243,7 +243,8 @@ class HmsClient:
             raise HmsError("the HMS did not return the new patient")
         log.info("hms_patient_created", patient=str(user["_id"]))
         if self._patients:  # the next booking of this caller finds the new record at once
-            self._patients[1].append({"_id": user["_id"], "name": name.strip(), "phone": phone_e164})
+            new = {"_id": user["_id"], "name": name.strip(), "phone": phone_e164}
+            self._patients[1].append(new)
         return str(user["_id"])
 
     async def book(
