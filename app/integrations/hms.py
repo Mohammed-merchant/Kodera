@@ -15,6 +15,7 @@ Times in the HMS are clinic-local labels like "05:00 PM"; this client turns them
 datetime.time and back. Every response may come wrapped as {"success", "data"} or bare.
 """
 
+import asyncio
 import difflib
 import re
 import secrets
@@ -29,6 +30,9 @@ import structlog
 log = structlog.get_logger(__name__)
 
 DOCTORS_TTL_SECONDS = 600
+# The patient list is fetched while the caller is still choosing a time (see
+# HmsBackend.free_slots), so the booking itself skips that slow lookup (about 1 s on Render).
+PATIENTS_TTL_SECONDS = 180
 
 
 class HmsError(Exception):
@@ -110,6 +114,8 @@ class HmsClient:
         self.email, self.password = email, password
         self._token: str | None = None
         self._doctors: tuple[float, list[Doctor]] | None = None
+        self._patients: tuple[float, list[dict[str, Any]]] | None = None
+        self._patients_lock = asyncio.Lock()
         self._http = httpx.AsyncClient(
             timeout=httpx.Timeout(15.0, connect=10.0),
             limits=httpx.Limits(max_keepalive_connections=10, keepalive_expiry=300),
@@ -183,7 +189,16 @@ class HmsClient:
         local, _, domain = self.email.partition("@")
         return f"{local.split('+')[0]}+{tag}@{domain or 'gmail.com'}"
 
-    async def patients(self) -> list[dict[str, Any]]:
+    async def patients(self, refresh: bool = False) -> list[dict[str, Any]]:
+        """All patients, kept for a few minutes. A booking that starts while the prefetch is
+        still loading waits for it instead of loading the list a second time."""
+        async with self._patients_lock:
+            cached = self._patients
+            if cached and not refresh and clock.monotonic() - cached[0] < PATIENTS_TTL_SECONDS:
+                return cached[1]
+            return await self._load_patients()
+
+    async def _load_patients(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for page in range(1, 51):  # 100 per page; stops after the last page
             rows = await self.request(
@@ -193,6 +208,7 @@ class HmsClient:
             out += [r for r in rows if isinstance(r, dict)]
             if len(rows) < 100:
                 break
+        self._patients = (clock.monotonic(), out)
         return out
 
     async def patient_id(self, name: str, phone_e164: str) -> str:
@@ -226,6 +242,8 @@ class HmsClient:
         if not isinstance(user, dict) or not user.get("_id"):
             raise HmsError("the HMS did not return the new patient")
         log.info("hms_patient_created", patient=str(user["_id"]))
+        if self._patients:  # the next booking of this caller finds the new record at once
+            self._patients[1].append({"_id": user["_id"], "name": name.strip(), "phone": phone_e164})
         return str(user["_id"])
 
     async def book(

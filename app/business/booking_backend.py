@@ -202,6 +202,9 @@ def pick_doctor(doctors: list[Doctor], wanted: str, default: str = "") -> Doctor
     raise DoctorNeeded(f"Ask the caller which doctor or specialty they want. Doctors: {names}.")
 
 
+_background: set[asyncio.Task[object]] = set()  # keeps the patient-list prefetch tasks alive
+
+
 class HmsBackend:
     """The Smart Hospital Management System holds doctors, free slots and bookings; our table
     keeps a copy of each phone booking (dashboard, my_appointments, cancel by phone)."""
@@ -233,6 +236,11 @@ class HmsBackend:
         self, day: date, lead_minutes: int | None = None, doctor: str = ""
     ) -> list[datetime]:
         doc = await self.doctor(doctor)
+        # A booking usually follows: load the patient list now, while the caller picks a time.
+        warm = asyncio.create_task(self.client.patients())
+        _background.add(warm)
+        warm.add_done_callback(_background.discard)
+        warm.add_done_callback(lambda t: t.cancelled() or t.exception())  # never "never retrieved"
         lead = MIN_LEAD_MINUTES if lead_minutes is None else lead_minutes
         earliest = self.sched.now().timestamp() + lead * 60
         times = await self.client.free_slots(doc.id, day)

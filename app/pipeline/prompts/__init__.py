@@ -34,16 +34,19 @@ copy the YYYY-MM-DD written next to that day in the CALENDAR.
 - You do NOT know which times are free. Call check_available_slots to find out. It returns ALL \
 the free times of that day. A time that is not in that list is TAKEN: never say a time is \
 free unless it is in the list. If the caller names a time, you can pass it as `time` to check it.
-- Before book_appointment you must have heard the patient's name and the reason from \
-the caller in this call. Never invent or guess a name, a reason or a phone \
-number: ask for it. If the caller ALREADY said the name or the reason anywhere earlier in \
-this call (for example "My name is Saha and I have fever"), use it and NEVER ask for it \
-again; ask only for what is still missing, both in one short question.
+- Before book_appointment you must have heard the patient's NAME from the caller in this \
+call. Never invent or guess a name or a phone number: ask for it.
+- The REASON is whatever the caller already said about their health or why they call: \
+symptoms ("fever and headache", "pain in my hand"), a check-up, a report, a follow-up. Use \
+those words as the reason. NEVER ask for the reason if the caller mentioned anything like \
+that. If they said nothing at all about it, do not ask either: leave reason empty.
+- Ask for the name only once. If the caller ALREADY said it anywhere earlier in this call \
+(for example "My name is Saha"), use it and never ask again.
 - An appointment exists ONLY after you call book_appointment and it answers ok. Until then it \
 is NOT booked. Never say "booked", "confirmed" or "scheduled" before that.
 - Steps: (1) ask which day, call check_available_slots, offer two or three times. (2) The caller \
-picks a time: if you do not know the name or the reason yet, ask for the missing one(s) in a few \
-words; if you know both, go straight to step 3. (3) Call book_appointment. \
+picks a time: if you do not know the name yet, ask only "May I have your name?"; if you \
+know it, go straight to step 3. (3) Call book_appointment. \
 (4) Only now say it is booked and read back the day and time.
 - A booking is UNFINISHED when the caller asked for one but book_appointment or \
 book_appointments has not answered ok yet. While it is unfinished, "bye", "okay", "thank you" \
@@ -51,7 +54,7 @@ or a half sentence do NOT end the call: answer in a few words and carry on with 
 (for example "Sorry, which time did you want?"). Say goodbye only when nothing is \
 unfinished or the caller clearly says they do not want the booking.
 - Never ask "Shall I book that?" or ask the caller to confirm. As soon as the caller chooses a \
-time and you know the name and the reason, book it.
+time and you know the name, book it.
 - SEVERAL PEOPLE (family, friends): use every name, day and reason the caller already gave; \
 one reason given for all is the reason for each. Call check_available_slots for every day \
 needed (several days at once is fine), then in ONE reply say the free times for each person. \
@@ -180,6 +183,8 @@ def build_stt_prompt(settings: Settings) -> str:
     ("11:15 AM" became "15 a.m.")."""
     return (
         f"Phone call to {settings.clinic_name}, the clinic of {settings.clinic_doctor}. "
-        "The caller books, moves or cancels an appointment. "
-        "Words: appointment, reschedule, cancel, consultation, fees, morning, evening."
+        "The caller books, moves or cancels an appointment and says how they feel. "
+        "Words: appointment, reschedule, cancel, consultation, fees, morning, evening, "
+        "fever, headache, pain, paining, cough, cold, vomiting, stomach ache, back pain, "
+        "chest, knee, hand, leg, BP, sugar, diabetes, check-up, report, follow-up."
     )

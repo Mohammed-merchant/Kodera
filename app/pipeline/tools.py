@@ -32,7 +32,9 @@ class GroupBooking(BaseModel):
     patient_name: str = Field(description="The patient's name, as the caller said it.")
     date: str = Field(description="The day as YYYY-MM-DD, or the word today or tomorrow.")
     time: str = Field(description="The slot time as returned by check_available_slots, like 17:15.")
-    reason: str = Field(description="Why this patient wants to see the doctor, in a few words.")
+    reason: str = Field(
+        "", description="What the caller already said about why (symptoms...). Never ask for it."
+    )
     doctor: str = Field("", description="Optional. Doctor or specialty (Dr. Chen, heart).")
 
 
@@ -146,7 +148,7 @@ def build_tools(
                 appts.clock_label(x, sched) for x in appts.nearest(free, wanted, 3) if x != wanted
             ]
             if wanted in free:
-                answer = f"{label} on {day:%A} IS FREE. Ask for the patient's name and the reason."
+                answer = f"{label} on {day:%A} IS FREE. Book it once you know the patient's name."
             else:
                 answer = f"{label} on {day:%A} is NOT free. Nearest free times: {', '.join(near)}."
             # A short, plain answer first: small models misread long lists.
@@ -158,7 +160,7 @@ def build_tools(
         patient_name: str,
         date: str,
         time: str,
-        reason: str,
+        reason: str = "",
         phone_number: str = "",
         doctor: str = "",
     ) -> dict[str, Any]:
@@ -229,7 +231,7 @@ def build_tools(
         patient_name: str,
         date: str,
         time: str,
-        reason: str,
+        reason: str = "",
         phone_number: str = "",
         doctor: str = "",
     ) -> dict[str, Any]:
@@ -239,7 +241,7 @@ def build_tools(
             patient_name: The patient's name.
             date: The day as YYYY-MM-DD, or the word today or tomorrow.
             time: The slot time exactly as returned by check_available_slots, like 17:15.
-            reason: Why the patient wants to see the doctor, in a few words.
+            reason: What the caller already said about why (symptoms...). Never ask for it.
             phone_number: Only if the caller's own number is unknown and they gave another one.
             doctor: Optional. The doctor or specialty asked for (Dr. Chen, heart...).
         """
@@ -263,7 +265,7 @@ def build_tools(
                 b = raw if isinstance(raw, GroupBooking) else GroupBooking.model_validate(raw)
             except ValueError:
                 who = str(raw.get("patient_name", "?")) if isinstance(raw, dict) else "?"
-                results.append({"patient": who[:100], **bad("Name, day, time or reason missing.")})
+                results.append({"patient": who[:100], **bad("Name, day or time missing.")})
                 continue
             result = await book_one(b.patient_name, b.date, b.time, b.reason, doctor=b.doctor)
             results.append({"patient": b.patient_name.strip()[:100], **result})

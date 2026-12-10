@@ -182,7 +182,7 @@ async def test_fixed_phrases_are_fetched_from_the_tts_server() -> None:
 def test_the_prompt_teaches_group_and_unfinished_bookings() -> None:
     prompt = build_system_prompt(BIG, SCHED.now())
     assert "book_appointments ONCE" in prompt  # a family is booked in one call
-    assert "NEVER ask for it" in prompt  # a name or reason already given is not asked again
+    assert "NEVER ask for the reason" in prompt  # symptoms already said are the reason
     assert 'Never ask "Shall I book that?"' in prompt  # no confirmation question
     assert "UNFINISHED" in prompt  # a stray "bye" does not end an unfinished booking
 
