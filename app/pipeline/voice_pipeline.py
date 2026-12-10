@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.business.appointments import schedule_from_settings
 from app.business.booking_backend import doctor_list
 from app.business.call_flush import flush_call
+from app.core import metrics
 from app.core.config import Settings
 from app.pipeline import greeting as greeting_audio
 from app.pipeline.call_recorder import CallRecorder
@@ -291,6 +292,12 @@ def _make_agent_class() -> type:
                 total_ms=_seconds_to_ms(time.perf_counter() - started),
                 tool_call=filler_said,
             )
+            kind = "tool" if filler_said else "answer"
+            stages = {"model_first_output": first_output, "first_voice": first_spoken,
+                      "total": time.perf_counter() - started}  # fmt: skip
+            for stage, value in stages.items():
+                if value is not None:
+                    metrics.observe("voice_reply_seconds", value, stage=stage, kind=kind)
 
         async def _model_stream(
             self,
@@ -541,6 +548,7 @@ async def run_call(
     reader = asyncio.create_task(read_phone())
     watcher = asyncio.create_task(watch_gpu())
     try:
+        metrics.gauge_add("calls_active", 1)
         async with asyncio.timeout(settings.max_call_seconds):
             await session.start(agent, record=False)
             await recorder.add_turn("agent", greeting)
@@ -572,6 +580,8 @@ async def run_call(
         if background:
             await asyncio.wait(background, timeout=2)
         # Everything recorded in Redis during the call is saved to Postgres now.
+        metrics.gauge_add("calls_active", -1)
+        metrics.inc("calls_total", reason=reason)
         await recorder.finish(reason)
         await flush_call(redis, session_factory, call_sid)
     return reason

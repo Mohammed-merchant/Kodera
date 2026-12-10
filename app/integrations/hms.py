@@ -27,6 +27,8 @@ from typing import Any
 import httpx
 import structlog
 
+from app.core import metrics
+
 log = structlog.get_logger(__name__)
 
 DOCTORS_TTL_SECONDS = 600
@@ -146,12 +148,20 @@ class HmsClient:
             headers = {}
             if auth:
                 headers["Authorization"] = f"Bearer {self._token or await self._login()}"
+            # /appointments/6b1a... -> /appointments/:id, so each endpoint is one series.
+            route = re.sub(r"/[0-9a-f]{24}", "/:id", path)
+            started = clock.perf_counter()
             try:
                 resp = await self._http.request(
                     method, self.base_url + path, json=json, params=params, headers=headers
                 )
             except httpx.HTTPError as exc:
+                metrics.inc("hms_errors_total", path=route, error=type(exc).__name__)
                 raise HmsError(f"HMS not reachable: {type(exc).__name__}") from exc
+            metrics.observe("hms_request_seconds", clock.perf_counter() - started,
+                            method=method, path=route)  # fmt: skip
+            if resp.status_code >= 500:
+                metrics.inc("hms_errors_total", path=route, error=str(resp.status_code))
             if resp.status_code == 401 and auth and attempt == 1:
                 self._token = None
                 continue

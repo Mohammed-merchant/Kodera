@@ -1,16 +1,20 @@
 """FastAPI application entrypoint."""
 
 import asyncio
-from collections.abc import AsyncIterator
+import logging
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import PlainTextResponse
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app import __version__
 from app.api.routes import calcom_webhook, dashboard, exotel, health, webhooks
 from app.api.ws import exotel_media, media
+from app.core import metrics
 from app.core.config import get_settings
 from app.core.logging import get_logger, setup_logging
 from app.db.session import create_session_factory
@@ -20,6 +24,7 @@ from app.pipeline.voice_pipeline import preload, warm_llm, warm_up
 settings = get_settings()
 setup_logging(settings.log_level)
 log = get_logger(__name__)
+logging.getLogger().addHandler(metrics.LogCounter())  # warnings/errors -> /metrics
 
 
 async def _warm_up_agent() -> None:
@@ -33,9 +38,7 @@ async def _warm_up_agent() -> None:
         log.exception("voice_agent_warm_up_failed")
 
 
-async def _warm_llm(
-    factory: async_sessionmaker[AsyncSession], plugins: asyncio.Task[None]
-) -> None:
+async def _warm_llm(factory: async_sessionmaker[AsyncSession], plugins: asyncio.Task[None]) -> None:
     """After the plugins are loaded, put the prompt into the model server's cache."""
     try:
         await plugins
@@ -83,3 +86,34 @@ app.include_router(exotel.router)
 app.include_router(dashboard.router)
 app.include_router(calcom_webhook.router)
 app.include_router(exotel_media.router)
+
+
+@app.middleware("http")
+async def _measure(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Count and time every HTTP request for Grafana, by route template (not the raw path)."""
+    started = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        route = request.scope.get("route")
+        path = getattr(route, "path", None) or "unmatched"
+        if path not in ("/metrics", "/health"):
+            method = request.method
+            metrics.inc("http_requests_total", route=path, method=method, status=str(status))
+            metrics.observe(
+                "http_request_seconds", time.perf_counter() - started, route=path, method=method
+            )
+
+
+@app.get("/metrics", include_in_schema=False)
+async def prometheus_metrics(request: Request) -> Response:
+    """For Prometheus on the server's own Docker network only. Anything that came through the
+    public tunnel (ngrok / Caddy add X-Forwarded-For) is refused."""
+    if "x-forwarded-for" in request.headers:
+        return Response(status_code=404)
+    return PlainTextResponse(metrics.render(), media_type="text/plain; version=0.0.4")

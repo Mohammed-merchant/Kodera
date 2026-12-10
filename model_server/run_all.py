@@ -56,7 +56,8 @@ def llm_cmd() -> list[str]:
            # shared between them: 2 calls of 4096 tokens need LLM_CTX=8192.
            "-np", env("LLM_PARALLEL", "1"), "-b", env("LLM_BATCH", "512"),
            "-ub", env("LLM_UBATCH", "256"),
-           "--threads", env("LLM_THREADS", "4")]
+           "--threads", env("LLM_THREADS", "4"),
+           "--metrics"]  # /metrics for Prometheus/Grafana (same API key as the rest)
     if env("LLM_THINKING", "true").lower() == "false":  # Qwen3: answer at once, no hidden reasoning
         cmd += ["--chat-template-kwargs", '{"enable_thinking":false}']
         # Gemma 4 sometimes "thinks" anyway: 200+ hidden tokens, no answer streamed for 5+ s,

@@ -1,0 +1,104 @@
+# Grafana + Prometheus (API and call metrics) + Loki/Alloy (all logs) on the E2E server.
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml -f docker-compose.monitoring.yml \
+#     up -d prometheus loki alloy grafana
+# Grafana listens on 127.0.0.1:3000 only. From the laptop: .\scripts\grafana.ps1 <server ip>
+# (an SSH tunnel, then http://localhost:3000). Login admin / GRAFANA_ADMIN_PASSWORD from .env.
+# The server is rebuilt twice a day, so history starts again each time; dashboards come from git.
+
+x-logging: &small-logs
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    logging: *small-logs
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=3d
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/secrets:/etc/prometheus/secrets:ro
+      - prometheus-data:/prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  loki:
+    image: grafana/loki:3.5.3
+    restart: unless-stopped
+    logging: *small-logs
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  alloy:
+    # Reads every container's log (Docker socket) and the model server's log files.
+    image: grafana/alloy:v1.10.0
+    restart: unless-stopped
+    logging: *small-logs
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy"]
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${MODEL_SERVER_LOGS:-/root/kodera-gpu/Kodera/model_server/logs}:/model-logs:ro
+      - alloy-data:/var/lib/alloy
+    depends_on: [loki]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  node-exporter:
+    # CPU, memory, disk and network of the server.
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    logging: *small-logs
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    logging: *small-logs
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/kodera.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus, loki]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  prometheus-data:
+  loki-data:
+  alloy-data:
+  grafana-data:

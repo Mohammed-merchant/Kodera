@@ -44,3 +44,6 @@ model_server/logs/
 
 # E2E server database backups pulled to this laptop
 backups/
+
+# Monitoring: the model server key written at deploy
+monitoring/secrets/

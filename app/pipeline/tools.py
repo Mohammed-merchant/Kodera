@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.business import appointments as appts
 from app.business.booking_backend import BookingBackend, DoctorNeeded, make_backend
+from app.core import metrics
 from app.core.config import Settings
 from app.core.privacy import mask_number
 
@@ -192,6 +193,7 @@ def build_tools(
             )
         except DoctorNeeded as exc:
             return bad(str(exc))
+        metrics.inc("bookings_total", ok=str(outcome.ok).lower())
         log.info(
             "appointment_booking",
             call_sid=call_sid,

@@ -1,0 +1,23 @@
+# What Prometheus collects every 15 s (see docker-compose.monitoring.yml).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # The call app: HTTP requests, calls, reply times, bookings, hospital API, log warnings.
+  - job_name: app
+    static_configs:
+      - targets: ["app:8000"]
+
+  # llama-server (the AI model): tokens per second, requests waiting, busy slots.
+  # It needs the model server's API key, written to monitoring/secrets/llm_key at deploy.
+  - job_name: llm
+    authorization:
+      credentials_file: /etc/prometheus/secrets/llm_key
+    static_configs:
+      - targets: ["host.docker.internal:8001"]
+
+  # The server itself: CPU, memory, disk, network.
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]

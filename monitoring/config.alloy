@@ -1,0 +1,63 @@
+// Grafana Alloy: sends every log line to Loki.
+//   containers (app, worker, postgres, redis...): label service = compose service name
+//   model server files (LLM, speech-to-text, voice): label service = "model-server"
+// The app writes JSON lines: their "level" becomes a label (filter errors in Grafana).
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.levels.receiver]
+}
+
+local.file_match "model_server" {
+  path_targets = [{"__path__" = "/model-logs/*.log", "service" = "model-server"}]
+}
+
+loki.source.file "model_server" {
+  targets    = local.file_match.model_server.targets
+  forward_to = [loki.process.levels.receiver]
+}
+
+loki.process "levels" {
+  // JSON app logs: {"level": "error", "event": "...", ...}
+  stage.json {
+    expressions = {level = "level"}
+  }
+  // Plain-text logs (model server, postgres): guess the level from the words in the line.
+  stage.regex {
+    expression = "(?i)(?P<plain>\\b(error|exception|traceback|failed)\\b)"
+  }
+  stage.template {
+    source   = "level"
+    template = "{{ if .level }}{{ .level }}{{ else if .plain }}error{{ else }}info{{ end }}"
+  }
+  stage.labels {
+    values = {level = ""}
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

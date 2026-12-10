@@ -14,7 +14,7 @@ trap 'echo "FAILED near line $LINENO" >&2' ERR
 SECRETS=/root/kodera-secrets
 APP=/root/kodera
 REPO_URL=${REPO_URL:-https://github.com/Mohammed-merchant/Kodera.git}
-COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.e2e.yml)
+COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.e2e.yml -f docker-compose.monitoring.yml)
 GPU_PORT=8080
 LOG=/root/e2e-logs
 mkdir -p "$LOG" /root/backups
@@ -103,6 +103,13 @@ else
 fi
 "${COMPOSE[@]}" run --rm --no-deps app alembic -c app/db/alembic.ini upgrade head
 "${COMPOSE[@]}" up -d app worker
+
+say "Monitoring: Grafana on 127.0.0.1:3000 (laptop: .\scripts\grafana.ps1 <ip>)"
+mkdir -p monitoring/secrets
+printf '%s' "$KEY" > monitoring/secrets/llm_key
+chmod 644 monitoring/secrets/llm_key   # read by the Prometheus container (nobody user)
+grep -q '^GRAFANA_ADMIN_PASSWORD=' .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)" >> .env
+"${COMPOSE[@]}" up -d prometheus loki alloy node-exporter grafana
 
 say "7/8  Backups every 30 minutes"
 cat > /etc/cron.d/kodera-backup <<EOF
