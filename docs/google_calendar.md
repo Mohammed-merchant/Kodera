@@ -5,7 +5,21 @@ to the Google Sheet (if set up) and to Google Calendar, in the background. A can
 the calendar event. If Google is slow or down, the caller does not wait and nothing is lost: the
 app retries 3 times and logs `google_calendar_gave_up` if it still fails.
 
-Off until `GOOGLE_REFRESH_TOKEN` is set.
+Off until `GOOGLE_REFRESH_TOKEN` is set, or until someone clicks **Connect** in the dashboard.
+
+## Easiest: from the dashboard (no restart)
+
+Dashboard › **Settings** › Google Calendar:
+
+1. Open "Google OAuth client", copy the **redirect URI** shown there
+   (`<PUBLIC_BASE_URL>/dashboard/api/google/callback`) and add it to your OAuth client in Google
+   Cloud (Credentials › your Web client › Authorized redirect URIs). Enable the Google Calendar API.
+2. Paste the client ID and secret, **Save**, then **Connect Google Calendar** and click Allow.
+3. **Test connection**. The switch turns the copy on or off; **Disconnect** removes the access.
+
+Publish the OAuth consent screen ("In production"), otherwise Google ends the sign-in after 7 days.
+Values saved in the dashboard win over `.env`. The Google Sheet is set up on the same page
+(Apps Script URL and secret, with a Test button). The script method below still works.
 
 ## One-time setup (about 10 minutes)
 

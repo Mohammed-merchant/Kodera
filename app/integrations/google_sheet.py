@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 import structlog
 
+from app.business import integrations
 from app.business.appointments import Outcome, Schedule
 from app.core.config import Settings
 from app.core.privacy import mask_number
@@ -43,16 +44,19 @@ async def send_row(url: str, secret: str, row: dict[str, Any]) -> bool:
                     "google_sheet_saved", action=row.get("action"), attempt=attempt,
                     sheet_row=body.get("row"), duplicate=bool(body.get("duplicate")),
                 )  # fmt: skip
+                integrations.record("sheet", True, f"{row.get('action')} saved")
                 return True
             log.warning(
                 "google_sheet_refused", attempt=attempt, status=resp.status_code,
                 error=str(body.get("error", resp.text[:200])),
             )  # fmt: skip
             if body.get("error") == "bad secret":
+                integrations.record("sheet", False, "The sheet refused the secret.")
                 return False  # retrying cannot fix a wrong secret
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("google_sheet_unreachable", attempt=attempt, error=type(exc).__name__)
     log.error("google_sheet_gave_up", action=row.get("action"), phone=mask_number(row["phone"]))
+    integrations.record("sheet", False, "The sheet did not answer (3 tries).")
     return False
 
 

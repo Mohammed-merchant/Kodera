@@ -5,668 +5,1019 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light dark">
-<title>Clinic Dashboard</title>
+<title>Clinic Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
-  :root {
-    --bg: #f4f6fa; --bg-2: #eef2f8; --card: #ffffff; --text: #0b1324; --muted: #64748b; --line: #e5e9f0;
-    --brand-1: #0d9488; --brand-2: #0ea5e9; --accent: #0d9488; --accent-soft: #e3f5f2; --accent-ink: #0f766e;
-    --good: #15803d; --good-soft: #e5f6ec; --warn: #b45309; --warn-soft: #fdf2e1;
-    --bad: #c2410c; --bad-soft: #fdece4; --neutral-soft: #eff2f7; --violet: #7c3aed; --violet-soft: #f1eafe;
-    --sky: #0369a1; --sky-soft: #e4f2fb; --rose: #be123c; --rose-soft: #fde8ee;
-    --radius: 18px; --radius-sm: 12px;
-    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -12px rgba(15, 23, 42, .12);
-    --shadow-hover: 0 2px 4px rgba(15, 23, 42, .05), 0 16px 32px -14px rgba(15, 23, 42, .2);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #070b12; --bg-2: #0c121c; --card: #101826; --text: #e7edf5; --muted: #8d9ab0; --line: #1c2636;
-      --accent: #2dd4bf; --accent-soft: #0f2f2d; --accent-ink: #5eead4;
-      --good: #4ade80; --good-soft: #10291b; --warn: #fbbf24; --warn-soft: #2e230b;
-      --bad: #fb923c; --bad-soft: #33190d; --neutral-soft: #172131; --violet: #a78bfa; --violet-soft: #221a3a;
-      --sky: #7dd3fc; --sky-soft: #0c2536; --rose: #fb7185; --rose-soft: #331520;
-      --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px -18px rgba(0, 0, 0, .8);
-      --shadow-hover: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 18px 40px -18px rgba(0, 0, 0, .9);
-    }
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; scroll-padding-top: 84px; }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-  body {
-    margin: 0; color: var(--text);
-    background:
-      radial-gradient(1100px 420px at 85% -120px, color-mix(in srgb, var(--brand-2) 14%, transparent), transparent 70%),
-      radial-gradient(900px 380px at -10% -80px, color-mix(in srgb, var(--brand-1) 14%, transparent), transparent 70%),
-      var(--bg);
-    background-attachment: fixed;
-    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  .num { font-variant-numeric: tabular-nums; }
-  .muted { color: var(--muted); }
-  button { font: inherit; cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
-  svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* Design system: calm clinical cyan + health green (ui-ux-pro-max: healthcare operations app
+   shell). Light and dark themes, 8px spacing scale, motion 150-450 ms, reduced motion respected. */
+:root {
+  --font: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --bg: #f3f7f9; --surface: #ffffff; --surface-2: #f7fafc; --sunken: #edf3f6;
+  --text: #0f2a36; --text-2: #3e5663; --muted: #5d7380; --line: #dce6eb; --line-2: #c9d7de;
+  --primary: #0e7490; --primary-hover: #0b6079; --primary-soft: #e0f2f7; --on-primary: #ffffff;
+  --accent: #047857; --accent-soft: #dcf3ea;
+  --warn: #a15c07; --warn-soft: #fdf1dc; --bad: #b42318; --bad-soft: #fde7e5;
+  --info: #1d5fa8; --info-soft: #e3eefa; --violet: #5b4bb7; --violet-soft: #ece9fb;
+  --ring: color-mix(in srgb, var(--primary) 35%, transparent);
+  --r-sm: 8px; --r: 12px; --r-lg: 16px;
+  --sh-1: 0 1px 2px rgba(15, 42, 54, .06);
+  --sh-2: 0 1px 2px rgba(15, 42, 54, .05), 0 8px 24px -14px rgba(15, 42, 54, .18);
+  --sh-3: 0 24px 60px -20px rgba(15, 42, 54, .35);
+  --ease: cubic-bezier(.2, .8, .2, 1); --ease-back: cubic-bezier(.34, 1.4, .64, 1);
+  --side: 248px;
+}
+:root[data-theme="dark"] {
+  --bg: #0b1418; --surface: #111d23; --surface-2: #14232a; --sunken: #0e191e;
+  --text: #e6f0f3; --text-2: #b4c6cd; --muted: #8ea3ad; --line: #1f323a; --line-2: #2a434d;
+  --primary: #38bdd8; --primary-hover: #5ccbe2; --primary-soft: #0f3340; --on-primary: #04242d;
+  --accent: #34d399; --accent-soft: #0d3326;
+  --warn: #f5b648; --warn-soft: #36270b; --bad: #f97066; --bad-soft: #3a1714;
+  --info: #7cb4f2; --info-soft: #132a44; --violet: #a99cf5; --violet-soft: #241f45;
+  --sh-1: 0 1px 0 rgba(255, 255, 255, .03) inset; --sh-2: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px -18px rgba(0, 0, 0, .8);
+  --sh-3: 0 30px 70px -20px rgba(0, 0, 0, .8);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; }  /* the closed drawer sits off-screen to the right */
+body { font: 16px/1.5 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--primary); }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  /* ---------- top bar ---------- */
-  .topbar {
-    position: sticky; top: 0; z-index: 10;
-    background: color-mix(in srgb, var(--bg) 78%, transparent);
-    backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px);
-    border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  }
-  .topbar-in { max-width: 1200px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 14px; }
-  .logo {
-    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; flex: none;
-    background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--brand-2) 70%, transparent);
-  }
-  .logo svg.i { width: 19px; height: 19px; stroke-width: 2.1; }
-  .brand { font-size: 16px; font-weight: 700; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .brand span { color: var(--muted); font-weight: 500; }
-  .nav { display: flex; gap: 2px; margin-left: 10px; }
-  .nav a { color: var(--muted); text-decoration: none; font-size: 13.5px; padding: 6px 11px; border-radius: 9px; }
-  .nav a:hover { color: var(--text); background: var(--neutral-soft); }
-  @media (max-width: 900px) { .nav { display: none; } }
-  .tools { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-  .live {
-    display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px; border-radius: 99px;
-    background: var(--card); border: 1px solid var(--line); white-space: nowrap;
-  }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
-  .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); } .dot.off { background: var(--muted); }
-  .dot.pulse { animation: pulse 1.1s ease-out 1; }
-  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 55%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
-  @media (prefers-reduced-motion: reduce) { .dot.pulse { animation: none; } }
-  .iconbtn {
-    display: inline-flex; align-items: center; gap: 6px; background: none; border: 1px solid transparent;
-    color: var(--muted); padding: 6px 10px; border-radius: 10px; text-decoration: none; font-size: 13px;
-  }
-  .iconbtn:hover { color: var(--text); background: var(--card); border-color: var(--line); }
-  @media (max-width: 560px) { .iconbtn .lbl, #updated { display: none; } }
+/* ---------- buttons, inputs, chips ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px;
+  border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface); font-weight: 700; font-size: 15px;
+  transition: background .18s var(--ease), border-color .18s var(--ease), transform .12s var(--ease), box-shadow .18s var(--ease);
+}
+.btn:hover { background: var(--surface-2); border-color: var(--muted); }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); box-shadow: 0 6px 16px -10px var(--primary); }
+.btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn.danger { color: var(--bad); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
+.btn.ghost:hover { background: var(--sunken); }
+.btn.sm { min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
+.btn[disabled] { opacity: .55; cursor: not-allowed; transform: none; }
+.btn .spin { display: none; }
+.btn.loading .spin { display: block; }
+.btn.loading .bt { opacity: .7; }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: rot .7s linear infinite; }
+@keyframes rot { to { transform: rotate(360deg); } }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 14px; font-weight: 700; color: var(--text-2); }
+.field .help { font-size: 13px; color: var(--muted); }
+.field .err { font-size: 13px; color: var(--bad); min-height: 0; }
+.input {
+  width: 100%; min-height: 46px; padding: 10px 14px; border-radius: var(--r); border: 1px solid var(--line-2);
+  background: var(--surface); transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
+}
+.input:hover { border-color: var(--muted); }
+.input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px var(--ring); }
+.input.mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 14px; }
+.inwrap { position: relative; display: flex; }
+.inwrap .input { padding-right: 52px; }
+.inwrap .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 40px; border: 0; background: none; color: var(--muted); border-radius: 10px; display: grid; place-items: center; }
+.inwrap .eye:hover { color: var(--text); background: var(--sunken); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: var(--sunken); color: var(--text-2); white-space: nowrap; }
+.chip.good { background: var(--accent-soft); color: var(--accent); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.info { background: var(--info-soft); color: var(--info); }
+.chip.violet { background: var(--violet-soft); color: var(--violet); }
+.chip.prim { background: var(--primary-soft); color: var(--primary); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.dot.live { animation: live 2s var(--ease) infinite; }
+@keyframes live { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
 
-  .wrap { max-width: 1200px; margin: 0 auto; padding: 22px 16px 56px; }
+/* ---------- login ---------- */
+.login { min-height: 100vh; display: grid; grid-template-columns: 1fr; background: var(--bg); }
+@media (min-width: 960px) { .login { grid-template-columns: 1.05fr 1fr; } }
+.login-art {
+  display: none; position: relative; overflow: hidden; padding: 48px; color: #e8f6f9;
+  background: linear-gradient(160deg, #0b4f61 0%, #0e7490 55%, #0f766e 100%);
+}
+@media (min-width: 960px) { .login-art { display: flex; flex-direction: column; justify-content: space-between; } }
+.login-art .brandrow { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 18px; }
+.login-art h2 { font-size: clamp(30px, 3.2vw, 42px); line-height: 1.12; margin: 0 0 16px; letter-spacing: -.02em; max-width: 14ch; }
+.login-art p { margin: 0; max-width: 42ch; color: #cbe9ef; font-size: 17px; }
+.wave { display: flex; align-items: center; gap: 5px; height: 72px; margin: 36px 0 28px; }
+.wave span { width: 5px; border-radius: 4px; background: rgba(232, 246, 249, .85); height: 20%; animation: wv 1.4s var(--ease) infinite; animation-delay: calc(var(--i) * -90ms); }
+@keyframes wv { 0%, 100% { height: 16%; opacity: .55; } 50% { height: var(--h); opacity: 1; } }
+.facts { display: grid; grid-template-columns: repeat(3, auto); gap: 28px; justify-content: start; }
+.facts b { display: block; font-size: 22px; } .facts span { font-size: 14px; color: #b9e1e9; }
+.grid-lines { position: absolute; inset: 0; pointer-events: none; opacity: .14;
+  background-image: linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px);
+  background-size: 44px 44px; mask-image: radial-gradient(ellipse at 70% 30%, #000 10%, transparent 70%); }
+.login-main { display: grid; place-items: center; padding: 32px 16px; }
+.login-card { width: min(420px, 100%); animation: rise .5s var(--ease) both; }
+.login-card .mark { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); margin-bottom: 24px; }
+.login-card h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.02em; line-height: 1.15; }
+.login-card .lead { margin: 0 0 28px; color: var(--muted); }
+.login-card form { display: grid; gap: 16px; }
+.caps { font-size: 13px; color: var(--warn); display: flex; align-items: center; gap: 6px; }
+.form-err { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r); background: var(--bad-soft); color: var(--bad); font-size: 14px; font-weight: 700; }
+.shake { animation: shake .4s var(--ease); }
+@keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.trust { margin-top: 24px; display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
+.trust svg.i { width: 16px; height: 16px; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
-  /* ---------- hero ---------- */
-  .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 0 20px; }
-  .hero h1 { margin: 0; font-size: clamp(22px, 3.2vw, 28px); letter-spacing: -.025em; font-weight: 750; }
-  .hero p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+/* ---------- app shell ---------- */
+.shell { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100vh; }
+@media (min-width: 1024px) { .shell { grid-template-columns: var(--side) minmax(0, 1fr); } }
+.side {
+  position: fixed; inset: 0 auto 0 0; width: var(--side); z-index: 40; display: flex; flex-direction: column; gap: 4px;
+  padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line);
+  transform: translateX(-100%); transition: transform .28s var(--ease);
+}
+.side.open { transform: none; box-shadow: var(--sh-3); }
+@media (min-width: 1024px) { .side { position: sticky; top: 0; height: 100vh; transform: none; } }
+.scrim { position: fixed; inset: 0; z-index: 39; background: rgba(8, 20, 26, .45); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 18px; }
+.side-brand .mark { width: 36px; height: 36px; border-radius: 10px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; flex: none; }
+.side-brand b { display: block; font-size: 15px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+.side-brand small { color: var(--muted); font-size: 12.5px; }
+.nav-sec { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 14px 12px 6px; }
+.nav a {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px;
+  color: var(--text-2); text-decoration: none; font-weight: 700; font-size: 15px; transition: background .15s var(--ease), color .15s var(--ease);
+}
+.nav a:hover { background: var(--sunken); color: var(--text); }
+.nav a[aria-current="page"] { background: var(--primary-soft); color: var(--primary); }
+.nav a[aria-current="page"]::before { content: ""; position: absolute; left: -12px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--primary); }
+.nav .count { margin-left: auto; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--sunken); color: var(--muted); }
+.side-foot { margin-top: auto; display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.main { min-width: 0; display: flex; flex-direction: column; }
+.top {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px 24px; min-height: 64px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
+}
+@media (max-width: 640px) { .top { padding: 10px 16px; } }
+.menu-btn { display: inline-flex; } @media (min-width: 1024px) { .menu-btn { display: none; } }
+.top h1 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+.top .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.status-pill { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); color: var(--accent); }
+.status-pill.bad { color: var(--bad); } .status-pill .t { color: var(--text-2); }
+@media (max-width: 640px) { .status-pill .t, .hide-sm { display: none; } }
+.content { padding: 24px; max-width: 1280px; width: 100%; margin: 0 auto; }
+@media (max-width: 640px) { .content { padding: 16px; } }
+.view { animation: viewin .32s var(--ease) both; }
+@keyframes viewin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.page-head h2 { margin: 0; font-size: 26px; letter-spacing: -.02em; line-height: 1.2; }
+.page-head p { margin: 4px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.banner { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r); margin-bottom: 16px; background: var(--bad-soft); color: var(--bad); font-weight: 700; }
+.banner .btn { margin-left: auto; }
 
-  /* ---------- cards ---------- */
-  .card {
-    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
-  }
-  .card h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; display: flex; align-items: center; gap: 9px; }
-  .card h2 .ic { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); }
-  .card h2 .ic svg.i { width: 16px; height: 16px; }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .section { margin-top: 18px; }
-  .grid { display: grid; gap: 18px; grid-template-columns: 1fr; }
-  /* Grid items may shrink below their content: a wide table scrolls inside its card instead of
-     widening the whole page on a phone. */
-  .grid > *, .kpis > *, .hero > * { min-width: 0; }
-  @media (min-width: 980px) { .grid { grid-template-columns: 1.65fr 1fr; } }
+/* ---------- cards and KPIs ---------- */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--sh-1); min-width: 0; }
+.card-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.card-h h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+.card-h h3 .ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); }
+.card-h h3 .ic svg.i { width: 17px; height: 17px; }
+.card-b { padding: 20px; }
+.stagger > * { animation: rise .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 55ms); }
+.kpis { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 20px; }
+@media (min-width: 760px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.kpi { padding: 16px; transition: transform .2s var(--ease), box-shadow .2s var(--ease), border-color .2s var(--ease); }
+.kpi:hover { transform: translateY(-2px); box-shadow: var(--sh-2); border-color: var(--line-2); }
+.kpi .top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kpi .lbl { font-size: 13.5px; font-weight: 700; color: var(--muted); }
+.kpi .ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; }
+.kpi .ic svg.i { width: 17px; height: 17px; }
+.kpi .val { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin-top: 10px; line-height: 1.1; }
+.kpi .sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.t-prim .ic { background: var(--primary-soft); color: var(--primary); }
+.t-acc .ic { background: var(--accent-soft); color: var(--accent); }
+.t-info .ic { background: var(--info-soft); color: var(--info); }
+.t-warn .ic { background: var(--warn-soft); color: var(--warn); }
+.t-vio .ic { background: var(--violet-soft); color: var(--violet); }
+.t-bad .ic { background: var(--bad-soft); color: var(--bad); }
+.cols { display: grid; gap: 20px; grid-template-columns: 1fr; }
+@media (min-width: 1100px) { .cols { grid-template-columns: 1.5fr 1fr; } }
+.meter { height: 8px; border-radius: 99px; background: var(--sunken); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 99px; background: var(--primary); width: 0; transition: width .9s var(--ease); }
 
-  /* ---------- KPIs ---------- */
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 18px; }
-  .kpi { padding: 16px 16px 15px; position: relative; overflow: hidden; transition: transform .15s ease, box-shadow .15s ease; }
-  .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
-  @media (prefers-reduced-motion: reduce) { .kpi, .kpi:hover { transition: none; transform: none; } }
-  .kpi .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .kpi .label { font-size: 12.5px; color: var(--muted); font-weight: 550; }
-  .kpi .badge { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; }
-  .kpi .value { font-size: 30px; font-weight: 750; letter-spacing: -.03em; margin-top: 8px; line-height: 1.1; }
-  .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .tone-teal .badge { background: var(--accent-soft); color: var(--accent-ink); }
-  .tone-sky .badge { background: var(--sky-soft); color: var(--sky); }
-  .tone-violet .badge { background: var(--violet-soft); color: var(--violet); }
-  .tone-amber .badge { background: var(--warn-soft); color: var(--warn); }
-  .tone-rose .badge { background: var(--rose-soft); color: var(--rose); }
-  .tone-green .badge { background: var(--good-soft); color: var(--good); }
+/* ---------- lists and tables ---------- */
+.toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.search { position: relative; flex: 1 1 240px; max-width: 360px; }
+.search svg.i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); width: 18px; height: 18px; }
+.search .input { padding-left: 40px; min-height: 42px; }
+.seg { display: inline-flex; padding: 4px; border-radius: 12px; background: var(--sunken); gap: 2px; }
+.seg button { border: 0; background: transparent; min-height: 36px; padding: 0 14px; border-radius: 9px; font-weight: 700; font-size: 14px; color: var(--muted); transition: background .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease); }
+.seg button:hover { color: var(--text); }
+.seg button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--sh-1); }
+.seg .cnt { margin-left: 6px; font-size: 12px; color: var(--muted); }
+.tbl-wrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--surface-2); white-space: nowrap; }
+td { padding: 14px 20px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tbody tr { transition: background .15s var(--ease); }
+tbody tr:hover { background: var(--surface-2); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr { animation: rise .35s var(--ease) both; animation-delay: calc(min(var(--i, 0), 12) * 30ms); }
+.when b { display: block; } .sub2 { display: block; font-size: 13.5px; color: var(--muted); }
+.who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 13px; font-weight: 700; color: #fff; }
+.list { list-style: none; margin: 0; padding: 8px; }
+.list li { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; min-height: 60px; }
+.list li.click { cursor: pointer; transition: background .15s var(--ease); }
+.list li.click:hover { background: var(--surface-2); }
+.list .lic { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; flex: none; background: var(--info-soft); color: var(--info); }
+.list .lic.ok { background: var(--accent-soft); color: var(--accent); }
+.list .mid { min-width: 0; flex: 1; } .list .mid b { display: block; }
+.list .end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+.empty .eic { width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 16px; display: grid; place-items: center; background: var(--sunken); }
+.empty b { display: block; color: var(--text); margin-bottom: 4px; }
+.skel { border-radius: 8px; background: linear-gradient(90deg, var(--sunken) 0%, var(--surface-2) 50%, var(--sunken) 100%); background-size: 200% 100%; animation: shim 1.2s linear infinite; }
+@keyframes shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (max-width: 640px) { th, td { padding: 12px; } .kpi .val { font-size: 26px; } }
 
-  /* ---------- tabs ---------- */
-  .tabs { display: inline-flex; background: var(--neutral-soft); border-radius: 12px; padding: 4px; gap: 2px; }
-  .tab { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 9px; font-size: 13px; font-weight: 550; }
-  .tab:hover { color: var(--text); }
-  .tab[aria-selected="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .1); }
-  .tab .cnt { margin-left: 6px; font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: var(--neutral-soft); color: var(--muted); }
-  .tab[aria-selected="true"] .cnt { background: var(--accent-soft); color: var(--accent-ink); }
+/* ---------- availability ---------- */
+.days { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.day { text-align: left; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 12px 14px; min-height: 88px; transition: border-color .15s var(--ease), background .15s var(--ease), transform .15s var(--ease); }
+.day:hover { border-color: var(--primary); transform: translateY(-1px); }
+.day[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 3px var(--ring); }
+.day .d { font-size: 13.5px; color: var(--muted); font-weight: 700; }
+.day .n { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.day.none .n { font-size: 17px; color: var(--muted); }
+.slots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.slots .chip { background: var(--surface); border: 1px solid var(--line-2); color: var(--text); padding: 6px 12px; font-size: 14px; animation: rise .3s var(--ease) both; animation-delay: calc(var(--i, 0) * 18ms); }
 
-  /* ---------- tables & lists ---------- */
-  table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 10px 18px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--neutral-soft) 45%, transparent); position: sticky; top: 0; }
-  td { padding: 12px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-  tbody tr { transition: background .12s ease; }
-  tbody tr:hover { background: color-mix(in srgb, var(--neutral-soft) 60%, transparent); }
-  tr:last-child td { border-bottom: 0; }
-  .when { white-space: nowrap; font-weight: 650; }
-  .sub { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
-  .person { display: flex; align-items: center; gap: 11px; min-width: 0; }
-  .person .nm { font-weight: 600; }
-  .avatar {
-    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
-    font-size: 12.5px; font-weight: 700; letter-spacing: .02em; color: #fff;
-  }
-  .scroll { max-height: 540px; overflow: auto; border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
-  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 550; padding: 3px 10px; border-radius: 99px; background: var(--neutral-soft); color: var(--muted); white-space: nowrap; }
-  .chip.good { background: var(--good-soft); color: var(--good); }
-  .chip.bad { background: var(--bad-soft); color: var(--bad); }
-  .chip.accent { background: var(--accent-soft); color: var(--accent-ink); }
-  .chip.violet { background: var(--violet-soft); color: var(--violet); }
-  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
-  .calls { list-style: none; margin: 0; padding: 6px; }
-  .calls li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border-radius: 12px; }
-  .calls .left { display: flex; align-items: center; gap: 11px; min-width: 0; }
-  .calls .callic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; background: var(--sky-soft); color: var(--sky); }
-  .calls .callic.booked { background: var(--accent-soft); color: var(--accent-ink); }
-  .calls .callic svg.i { width: 16px; height: 16px; }
-  .calls .right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-  .calls li.click { cursor: pointer; transition: background .12s ease; }
-  .calls li.click:hover { background: var(--neutral-soft); }
-  .empty { padding: 44px 16px; text-align: center; color: var(--muted); }
-  .empty svg.i { width: 28px; height: 28px; display: block; margin: 0 auto 8px; opacity: .6; }
-  @media (max-width: 640px) {
-    .hide-sm { display: none; } th, td { padding-left: 12px; padding-right: 12px; }
-    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .kpi .value { font-size: 25px; }
-    .person .avatar { width: 30px; height: 30px; font-size: 11.5px; }
-    .chips { flex-direction: column; align-items: flex-start; }
-  }
+/* ---------- system ---------- */
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.tile { border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; background: var(--surface-2); }
+.tile .h { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--muted); }
+.tile .v { font-size: 24px; font-weight: 700; margin: 6px 0 2px; }
+.tile .s { font-size: 13px; color: var(--muted); }
+.tile .dot.good { color: var(--accent); } .tile .dot.warn { color: var(--warn); } .tile .dot.bad { color: var(--bad); } .tile .dot.off { color: var(--muted); }
+.bars { display: grid; gap: 10px; }
+.bar { display: grid; grid-template-columns: minmax(120px, 220px) 1fr 64px; gap: 12px; align-items: center; font-size: 14px; }
+.bar .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .ms { text-align: right; color: var(--muted); }
+@media (max-width: 560px) { .bar { grid-template-columns: 1fr 64px; } .bar .meter { grid-column: 1 / -1; order: 3; } }
 
-  /* ---------- calendar ---------- */
-  .cal-links { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 18px 0; }
-  .cal-links a { text-decoration: none; color: var(--accent-ink); border: 1px solid var(--line); border-radius: 99px; padding: 5px 13px; font-size: 13px; font-weight: 550; }
-  .cal-links a:hover { background: var(--accent-soft); }
-  .cal-links:empty { display: none; }
-  .days { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; padding: 16px 18px 6px; }
-  .day {
-    text-align: left; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text);
-    padding: 12px 13px; transition: border-color .12s ease, background .12s ease, transform .12s ease;
-  }
-  .day:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-  .day[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
-  .day .d { font-size: 12.5px; color: var(--muted); font-weight: 550; }
-  .day .n { font-size: 24px; font-weight: 750; letter-spacing: -.02em; margin: 2px 0 0; }
-  .day.none .n { color: var(--muted); font-size: 18px; }
-  .times { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px 18px 18px; }
-  .times .chip { background: var(--card); border: 1px solid var(--line); color: var(--text); padding: 5px 12px; }
-  .cal-note { padding: 12px 18px 0; font-size: 13.5px; color: var(--muted); }
+/* ---------- settings ---------- */
+.set-grid { display: grid; gap: 20px; grid-template-columns: 1fr; }
+@media (min-width: 1100px) { .set-grid { grid-template-columns: 1fr 1fr; } }
+.int-head { display: flex; align-items: flex-start; gap: 14px; padding: 20px; border-bottom: 1px solid var(--line); }
+.int-logo { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.int-logo.sheet { background: #e6f4ea; color: #137333; } .int-logo.cal { background: #e8f0fe; color: #1a5fd0; }
+:root[data-theme="dark"] .int-logo.sheet { background: #10331d; color: #6fd08c; }
+:root[data-theme="dark"] .int-logo.cal { background: #132a4d; color: #8ab4f8; }
+.int-head h3 { margin: 0; font-size: 18px; } .int-head p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.int-head .sw { margin-left: auto; }
+.switch { position: relative; width: 52px; height: 30px; flex: none; border: 0; padding: 0; border-radius: 99px; background: var(--line-2); transition: background .2s var(--ease); }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .25s var(--ease-back); }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(22px); }
+.int-body { padding: 20px; display: grid; gap: 16px; }
+.state { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line); }
+.state .sic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.state.ok .sic { background: var(--accent-soft); color: var(--accent); }
+.state.off .sic { background: var(--sunken); color: var(--muted); }
+.state.bad .sic { background: var(--bad-soft); color: var(--bad); }
+.state b { display: block; font-size: 15px; } .state span { font-size: 13.5px; color: var(--muted); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.copyrow { display: flex; gap: 8px; }
+.copyrow .input { flex: 1; min-width: 0; }
+details.adv { border: 1px solid var(--line); border-radius: var(--r); }
+details.adv summary { cursor: pointer; padding: 12px 14px; font-weight: 700; font-size: 14px; color: var(--text-2); list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; }
+details.adv summary::-webkit-details-marker { display: none; }
+details.adv summary svg.i { transition: transform .2s var(--ease); width: 16px; height: 16px; }
+details.adv[open] summary svg.i { transform: rotate(90deg); }
+details.adv .inner { padding: 0 14px 14px; display: grid; gap: 14px; }
+.steps { margin: 0; padding-left: 20px; color: var(--text-2); font-size: 14px; display: grid; gap: 4px; }
+.result { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.result.ok { color: var(--accent); } .result.bad { color: var(--bad); }
 
-  /* ---------- performance ---------- */
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; padding: 18px; }
-  .tile { border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; background: color-mix(in srgb, var(--neutral-soft) 35%, var(--card)); }
-  .tile .top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); font-weight: 550; }
-  .tile .big { font-size: 23px; font-weight: 750; letter-spacing: -.02em; margin: 4px 0 2px; }
-  .tile .hint { font-size: 12px; color: var(--muted); }
-  .perf-cols { display: grid; gap: 18px; padding: 0 18px 18px; grid-template-columns: 1fr; }
-  @media (min-width: 780px) { .perf-cols { grid-template-columns: 1.2fr 1fr; } }
-  .perf-cols h3 { margin: 0 0 10px; font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-  .bars { display: grid; gap: 9px; }
-  .bar { display: grid; grid-template-columns: 215px 1fr 56px; align-items: center; gap: 10px; font-size: 12.5px; }
-  .bar .track { height: 7px; border-radius: 6px; background: var(--neutral-soft); overflow: hidden; }
-  .bar .fill { height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--brand-1), var(--brand-2)); }
-  .bar .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bar .ms { text-align: right; color: var(--muted); }
-  @media (max-width: 520px) { .bar { grid-template-columns: 1fr 56px; } .bar .track { grid-column: 1 / -1; order: 3; } }
-  .mini td, .mini th { padding: 7px 0; font-size: 12.5px; background: none; position: static; }
-  .mini th { padding-top: 0; }
-  .mini td:not(:first-child), .mini th:not(:first-child) { text-align: right; }
-  .mini tbody tr:hover { background: none; }
-  .foot { padding: 0 18px 16px; font-size: 12.5px; color: var(--muted); }
+/* ---------- drawer (call detail) ---------- */
+.drawer { position: fixed; inset: 0 0 0 auto; width: min(560px, 100vw); z-index: 60; background: var(--surface); border-left: 1px solid var(--line); display: flex; flex-direction: column; transform: translateX(100%); visibility: hidden; transition: transform .32s var(--ease), visibility 0s linear .32s; }
+.drawer.open { transform: none; visibility: visible; box-shadow: var(--sh-3); transition: transform .32s var(--ease), visibility 0s; }
+.drawer-h { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.drawer-h h3 { margin: 0; font-size: 18px; }
+.drawer-h .btn { margin-left: auto; }
+.drawer-b { padding: 20px; overflow: auto; display: grid; gap: 16px; align-content: start; }
+.dscrim { z-index: 59; }
+.box { border: 1px solid var(--line); border-radius: var(--r); padding: 14px; background: var(--surface-2); font-size: 14.5px; }
+.box h4 { margin: 0 0 8px; font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.box p { margin: 4px 0; }
+.chat { display: grid; gap: 12px; }
+.bub { max-width: 88%; padding: 10px 14px; border-radius: 16px; background: var(--sunken); white-space: pre-wrap; word-break: break-word; font-size: 15px; animation: rise .3s var(--ease) both; animation-delay: calc(min(var(--i, 0), 20) * 35ms); }
+.bub.caller { justify-self: end; background: var(--primary-soft); border-bottom-right-radius: 4px; }
+.bub.agent { justify-self: start; border-bottom-left-radius: 4px; }
+.bub .w { display: block; font-size: 12.5px; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.bub .tm { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bub .tm .chip { font-size: 12px; padding: 2px 8px; }
 
-  .banner { background: var(--bad-soft); color: var(--bad); border-radius: 12px; padding: 11px 15px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 550; }
-  .banner button { color: inherit; text-decoration: underline; background: none; border: 0; font-weight: 650; }
+/* ---------- toast ---------- */
+.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 80; display: grid; gap: 8px; }
+.toast { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--r); background: var(--text); color: var(--bg); box-shadow: var(--sh-3); font-weight: 700; font-size: 14.5px; animation: toastin .3s var(--ease-back) both; max-width: min(420px, calc(100vw - 32px)); }
+.toast.bad { background: var(--bad); color: #fff; }
+.toast.out { animation: toastout .25s var(--ease) forwards; }
+@keyframes toastin { from { opacity: 0; transform: translateY(12px) scale(.96); } }
+@keyframes toastout { to { opacity: 0; transform: translateY(8px); } }
 
-  /* ---------- login ---------- */
-  .login {
-    min-height: 100vh; display: grid; place-items: center; padding: 16px;
-    background:
-      radial-gradient(700px 400px at 20% 10%, color-mix(in srgb, var(--brand-1) 22%, transparent), transparent 70%),
-      radial-gradient(700px 400px at 85% 90%, color-mix(in srgb, var(--brand-2) 22%, transparent), transparent 70%);
-  }
-  .login form { width: min(380px, 100%); padding: 30px 28px; }
-  .login .logo { width: 44px; height: 44px; border-radius: 13px; margin-bottom: 16px; }
-  .login .logo svg.i { width: 24px; height: 24px; }
-  .login h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.02em; }
-  .login p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
-  label { display: block; font-size: 13px; margin-bottom: 6px; font-weight: 600; }
-  input[type=password] {
-    width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px;
-    background: var(--bg); color: var(--text); font: inherit; transition: border-color .12s ease, box-shadow .12s ease;
-  }
-  input[type=password]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
-  .primary {
-    width: 100%; margin-top: 16px; padding: 11px; border: 0; border-radius: 12px; color: #fff; font-weight: 650;
-    background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-    box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--brand-2) 80%, transparent);
-  }
-  .primary:hover { filter: brightness(1.05); }
-  .primary:disabled { opacity: .6; cursor: default; }
-  .error { color: var(--bad); font-size: 13px; margin-top: 10px; min-height: 1.2em; }
-  .secure { margin-top: 14px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-  .secure svg.i { width: 14px; height: 14px; }
+/* Auto-refresh every 15 s re-draws the lists: no entrance animation then, only when the user acts. */
+.calm tbody tr, .calm .list li, .calm .stagger > *, .calm .slots .chip { animation: none !important; }
 
-  /* ---------- call detail ---------- */
-  dialog {
-    border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--text); padding: 0;
-    width: min(680px, 94vw); max-height: 88vh; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .45);
-  }
-  dialog[open] { animation: pop .16s ease-out; }
-  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
-  dialog::backdrop { background: rgba(6, 10, 18, .55); backdrop-filter: blur(3px); }
-  .dlg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card); z-index: 1; }
-  .dlg-head h3 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
-  .dlg-body { padding: 16px 20px 22px; display: grid; gap: 14px; overflow: auto; max-height: calc(88vh - 70px); }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 13px; color: var(--muted); }
-  .box { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 13.5px; background: color-mix(in srgb, var(--neutral-soft) 35%, var(--card)); }
-  .box h4 { margin: 0 0 6px; font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-  .box p { margin: 3px 0; }
-  .chat { display: grid; gap: 10px; }
-  .turn { max-width: 86%; padding: 10px 13px; border-radius: 16px; background: var(--neutral-soft); white-space: pre-wrap; word-break: break-word; }
-  .turn.caller { justify-self: end; background: var(--accent-soft); border-bottom-right-radius: 5px; }
-  .turn.agent { justify-self: start; border-bottom-left-radius: 5px; }
-  .turn .who { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; font-weight: 600; }
-  .timing { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 7px; }
-  .timing .chip { font-size: 11px; padding: 2px 8px; }
-  .tool-ok { color: var(--good); } .tool-bad { color: var(--bad); }
-  [hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .wave span { height: 40%; }
+}
 </style>
 </head>
 <body>
 
+<!-- ======================= LOGIN ======================= -->
 <div id="login" class="login" hidden>
-  <form class="card" id="login-form">
-    <div class="logo" data-icon="pulse"></div>
-    <h1>Welcome back</h1>
-    <p>Sign in to see the clinic's bookings and calls.</p>
-    <label for="password">Password</label>
-    <input id="password" type="password" autocomplete="current-password" required>
-    <button class="primary" id="login-btn" type="submit">Sign in</button>
-    <div class="error" id="login-error" role="alert"></div>
-    <div class="secure"><span data-icon="lock"></span>Private staff area · patient phone numbers are hidden</div>
-  </form>
-</div>
-
-<div id="app" hidden>
-  <header class="topbar">
-    <div class="topbar-in">
-      <div class="logo" data-icon="pulse"></div>
-      <div class="brand" id="brand">Clinic <span>dashboard</span></div>
-      <nav class="nav" aria-label="Sections">
-        <a href="#appt-title">Appointments</a><a href="#calls-title">Calls</a><a href="#cal-title">Calendar</a><a href="#perf-title">System</a>
-      </nav>
-      <div class="tools">
-        <span class="live" aria-live="polite"><span class="dot off" id="live-dot"></span><span id="updated">Loading…</span></span>
-        <a class="iconbtn" id="cal-link" href="#" target="_blank" rel="noopener" hidden><span data-icon="external"></span><span class="lbl">Cal.diy</span></a>
-        <button class="iconbtn" id="refresh" type="button" title="Refresh"><span data-icon="refresh"></span><span class="lbl">Refresh</span></button>
-        <button class="iconbtn" id="logout" type="button" title="Sign out"><span data-icon="logout"></span><span class="lbl">Sign out</span></button>
-      </div>
+  <aside class="login-art" aria-hidden="true">
+    <div class="grid-lines"></div>
+    <div class="brandrow"><span data-icon="pulse"></span><span id="art-clinic">Clinic Console</span></div>
+    <div>
+      <h2>Every call answered. Every booking in place.</h2>
+      <p>The AI receptionist answers in English, Hindi and Gujarati, books with the right doctor and copies each appointment where your staff work.</p>
+      <div class="wave" id="wave"></div>
+      <div class="facts"><div><b>24/7</b><span>phone answering</span></div><div><b>3</b><span>languages</span></div><div><b>Live</b><span>calls and bookings</span></div></div>
     </div>
-  </header>
-
-  <main class="wrap">
-    <div class="hero">
-      <div><h1 id="greeting">Hello</h1><p id="today">Here is how the phone receptionist is doing.</p></div>
-    </div>
-
-    <div id="error" class="banner" role="alert" hidden><span id="error-text"></span><button id="retry" type="button">Retry</button></div>
-
-    <section class="kpis" id="kpis" aria-label="Summary"></section>
-
-    <div class="grid">
-      <section class="card" aria-labelledby="appt-title">
-        <div class="card-head">
-          <h2 id="appt-title"><span class="ic" data-icon="calendar"></span>Appointments</h2>
-          <div class="tabs" role="tablist" id="tabs"></div>
+    <p style="font-size:13px;color:#a7d6df">Private staff area. Patient phone numbers stay hidden.</p>
+  </aside>
+  <main class="login-main">
+    <div class="login-card">
+      <div class="mark"><span data-icon="pulse"></span></div>
+      <h1>Sign in</h1>
+      <p class="lead">Enter the staff password to open the clinic console.</p>
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="password">Staff password</label>
+          <div class="inwrap">
+            <input class="input" id="password" type="password" autocomplete="current-password" required aria-describedby="caps login-error">
+            <button class="eye" type="button" id="eye" aria-label="Show password" aria-pressed="false"><span data-icon="eye"></span></button>
+          </div>
+          <div class="caps" id="caps" hidden><span data-icon="alert"></span>Caps Lock is on</div>
         </div>
-        <div class="scroll" id="appointments"></div>
-      </section>
-
-      <section class="card" aria-labelledby="calls-title">
-        <div class="card-head"><h2 id="calls-title"><span class="ic" data-icon="phone"></span>Recent calls</h2><span class="chip">numbers hidden</span></div>
-        <div class="scroll" id="calls"></div>
-      </section>
+        <div class="form-err" id="login-error" role="alert" hidden></div>
+        <button class="btn primary" id="login-btn" type="submit" style="width:100%;min-height:48px"><span class="spin"></span><span class="bt">Sign in</span></button>
+      </form>
+      <div class="trust"><span data-icon="lock"></span>Encrypted session · signs out after inactivity · 5 wrong tries lock for 15 minutes</div>
     </div>
-
-    <section class="card section" aria-labelledby="cal-title">
-      <div class="card-head"><h2 id="cal-title"><span class="ic" data-icon="clock"></span>Free slots</h2><span class="chip" id="cal-status">Loading…</span></div>
-      <div class="cal-note" id="cal-note" hidden></div>
-      <div class="cal-links" id="cal-links"></div>
-      <div class="days" id="cal-days" role="group" aria-label="Next 7 days"></div>
-      <div class="times" id="cal-times" aria-live="polite"></div>
-    </section>
-
-    <section class="card section" aria-labelledby="perf-title">
-      <div class="card-head"><h2 id="perf-title"><span class="ic" data-icon="gauge"></span>System and database performance</h2><span class="chip">measured live</span></div>
-      <div class="tiles" id="tiles"></div>
-      <div class="perf-cols">
-        <div><h3>Query timings</h3><div class="bars" id="bars"></div></div>
-        <div><h3>Tables</h3><div id="tables"></div></div>
-      </div>
-      <div class="foot" id="foot"></div>
-    </section>
   </main>
 </div>
 
-<dialog id="detail" aria-labelledby="detail-title">
-  <div class="dlg-head"><h3 id="detail-title">Call</h3><button class="iconbtn" id="detail-close" type="button"><span data-icon="close"></span><span class="lbl">Close</span></button></div>
-  <div class="dlg-body" id="detail-body"></div>
-</dialog>
+<!-- ======================= APP ======================= -->
+<div id="app" class="shell" hidden>
+  <div class="scrim" id="scrim"></div>
+  <aside class="side" id="side" aria-label="Main navigation">
+    <div class="side-brand"><div class="mark"><span data-icon="pulse"></span></div><div><b id="brand">Clinic</b><small>Reception console</small></div></div>
+    <nav class="nav" id="nav">
+      <div class="nav-sec">Workspace</div>
+      <a href="#overview" data-view="overview"><span data-icon="grid"></span>Overview</a>
+      <a href="#appointments" data-view="appointments"><span data-icon="calendar"></span>Appointments<span class="count num" id="nav-appts">–</span></a>
+      <a href="#calls" data-view="calls"><span data-icon="phone"></span>Calls<span class="count num" id="nav-calls">–</span></a>
+      <a href="#availability" data-view="availability"><span data-icon="clock"></span>Availability</a>
+      <div class="nav-sec">Admin</div>
+      <a href="#system" data-view="system"><span data-icon="gauge"></span>System health</a>
+      <a href="#settings" data-view="settings"><span data-icon="settings"></span>Settings</a>
+    </nav>
+    <div class="side-foot">
+      <button class="btn ghost" id="theme" type="button" style="justify-content:flex-start"><span data-icon="moon"></span><span id="theme-t">Dark theme</span></button>
+      <button class="btn ghost" id="logout" type="button" style="justify-content:flex-start"><span data-icon="logout"></span>Sign out</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <button class="btn ghost menu-btn" id="menu" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"><span data-icon="menu"></span></button>
+      <h1 id="title">Overview</h1>
+      <div class="right">
+        <span class="status-pill" id="live" aria-live="polite"><span class="dot live"></span><span class="t" id="updated">Connecting…</span></span>
+        <button class="btn sm" id="refresh" type="button" aria-label="Refresh now"><span data-icon="refresh"></span><span class="hide-sm">Refresh</span></button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="banner" id="error" role="alert" hidden><span data-icon="alert"></span><span id="error-text"></span><button class="btn sm" id="retry" type="button">Try again</button></div>
+
+      <!-- Overview -->
+      <section class="view" data-page="overview">
+        <div class="page-head"><div><h2 id="greeting">Good day</h2><p id="today"></p></div></div>
+        <div class="kpis stagger" id="kpis"></div>
+        <div class="cols">
+          <div class="card">
+            <div class="card-h"><h3><span class="ic" data-icon="calendar"></span><span id="today-title">Today's appointments</span></h3><a class="btn sm ghost" href="#appointments">View all</a></div>
+            <div id="today-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3><span class="ic" data-icon="phone"></span>Latest calls</h3><a class="btn sm ghost" href="#calls">View all</a></div>
+            <div id="recent-calls"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:20px">
+          <div class="card-h"><h3><span class="ic" data-icon="bolt"></span>How fast the receptionist answers</h3><span class="chip" id="speed-chip">–</span></div>
+          <div class="card-b" id="speed"></div>
+        </div>
+      </section>
+
+      <!-- Appointments -->
+      <section class="view" data-page="appointments" hidden>
+        <div class="page-head"><div><h2>Appointments</h2><p>Every booking, from the phone agent and the clinic.</p></div></div>
+        <div class="card">
+          <div class="card-h">
+            <div class="toolbar" style="width:100%">
+              <div class="seg" role="tablist" id="appt-tabs"></div>
+              <label class="search"><span class="sr">Search appointments</span><span data-icon="search"></span><input class="input" id="appt-q" type="search" placeholder="Search patient, doctor, reason"></label>
+            </div>
+          </div>
+          <div class="tbl-wrap" id="appt-table"></div>
+        </div>
+      </section>
+
+      <!-- Calls -->
+      <section class="view" data-page="calls" hidden>
+        <div class="page-head"><div><h2>Calls</h2><p>Open a call to read the conversation and see how fast each answer was.</p></div></div>
+        <div class="card">
+          <div class="card-h">
+            <div class="toolbar" style="width:100%">
+              <div class="seg" role="tablist" id="call-tabs"></div>
+              <label class="search"><span class="sr">Search calls</span><span data-icon="search"></span><input class="input" id="call-q" type="search" placeholder="Search date or number"></label>
+            </div>
+          </div>
+          <div id="call-list"></div>
+        </div>
+      </section>
+
+      <!-- Availability -->
+      <section class="view" data-page="availability" hidden>
+        <div class="page-head"><div><h2>Availability</h2><p>Free slots the receptionist can offer callers in the next days.</p></div><span class="chip" id="cal-status">Loading…</span></div>
+        <div class="card"><div class="card-b">
+          <p class="muted" id="cal-note" hidden></p>
+          <div class="days" id="cal-days" role="group" aria-label="Days"></div>
+          <div class="slots" id="cal-times" aria-live="polite"></div>
+          <div class="actions" id="cal-links" style="margin-top:16px"></div>
+        </div></div>
+      </section>
+
+      <!-- System -->
+      <section class="view" data-page="system" hidden>
+        <div class="page-head"><div><h2>System health</h2><p>Measured live on every refresh.</p></div></div>
+        <div class="tiles stagger" id="tiles"></div>
+        <div class="cols" style="margin-top:20px">
+          <div class="card"><div class="card-h"><h3><span class="ic" data-icon="chart"></span>Query timings</h3></div><div class="card-b bars" id="bars"></div></div>
+          <div class="card"><div class="card-h"><h3><span class="ic" data-icon="db"></span>Tables</h3></div><div class="tbl-wrap" id="tables"></div></div>
+        </div>
+        <p class="muted" id="foot" style="font-size:14px;margin-top:16px"></p>
+      </section>
+
+      <!-- Settings -->
+      <section class="view" data-page="settings" hidden>
+        <div class="page-head"><div><h2>Settings</h2><p>Where every booking is copied. Changes work on the next call, no restart needed.</p></div></div>
+        <div class="set-grid">
+          <div class="card" id="sheet-card">
+            <div class="int-head">
+              <div class="int-logo sheet"><span data-icon="sheet"></span></div>
+              <div><h3>Google Sheet</h3><p>Adds a row for every booking and marks cancellations.</p></div>
+              <button class="switch sw" id="sheet-on" type="button" role="switch" aria-checked="false" aria-label="Copy bookings to Google Sheet"></button>
+            </div>
+            <div class="int-body">
+              <div class="state off" id="sheet-state"></div>
+              <div class="field"><label for="sheet-url">Apps Script web app URL</label><input class="input mono" id="sheet-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"><span class="help">From the sheet: Extensions › Apps Script › Deploy › Web app URL.</span><span class="err" id="sheet-err"></span></div>
+              <div class="field"><label for="sheet-secret">Secret</label>
+                <div class="inwrap"><input class="input mono" id="sheet-secret" type="password" autocomplete="new-password" spellcheck="false"><button class="eye" type="button" data-eye="sheet-secret" aria-label="Show secret" aria-pressed="false"><span data-icon="eye"></span></button></div>
+                <span class="help" id="sheet-secret-help">The SECRET value at the top of the Apps Script.</span></div>
+              <div class="actions">
+                <button class="btn primary" id="sheet-save" type="button"><span class="spin"></span><span class="bt">Save</span></button>
+                <button class="btn" id="sheet-test" type="button"><span class="spin"></span><span class="bt">Test connection</span></button>
+              </div>
+              <div class="result" id="sheet-result" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <div class="card" id="cal-card">
+            <div class="int-head">
+              <div class="int-logo cal"><span data-icon="calendar"></span></div>
+              <div><h3>Google Calendar</h3><p>Creates an event for every booking and removes it when cancelled.</p></div>
+              <button class="switch sw" id="cal-on" type="button" role="switch" aria-checked="false" aria-label="Copy bookings to Google Calendar"></button>
+            </div>
+            <div class="int-body">
+              <div class="state off" id="gcal-state"></div>
+              <div class="actions">
+                <button class="btn primary" id="gcal-connect" type="button"><span data-icon="link"></span><span class="bt">Connect Google Calendar</span></button>
+                <button class="btn" id="gcal-test" type="button"><span class="spin"></span><span class="bt">Test connection</span></button>
+                <button class="btn danger" id="gcal-disconnect" type="button" hidden><span class="spin"></span><span class="bt">Disconnect</span></button>
+              </div>
+              <div class="result" id="gcal-result" aria-live="polite"></div>
+              <div class="field"><label for="gcal-id">Calendar</label><input class="input mono" id="gcal-id" placeholder="primary" spellcheck="false"><span class="help">"primary" is the main calendar of the connected account, or paste a calendar ID.</span></div>
+              <details class="adv" id="gcal-adv">
+                <summary><span data-icon="chev"></span>Google OAuth client (one-time setup)</summary>
+                <div class="inner">
+                  <ol class="steps">
+                    <li>Google Cloud › APIs &amp; Services › enable <b>Google Calendar API</b>.</li>
+                    <li>Credentials › OAuth client (Web application) › add this redirect URI:</li>
+                  </ol>
+                  <div class="copyrow"><input class="input mono" id="gcal-redirect" readonly aria-label="Redirect URI"><button class="btn" id="copy-redirect" type="button"><span data-icon="copy"></span>Copy</button></div>
+                  <ol class="steps" start="3"><li>OAuth consent screen › publish the app ("In production"), or the sign-in expires after 7 days.</li></ol>
+                  <div class="field"><label for="gcal-client">Client ID</label><input class="input mono" id="gcal-client" spellcheck="false" autocomplete="off"></div>
+                  <div class="field"><label for="gcal-secret">Client secret</label>
+                    <div class="inwrap"><input class="input mono" id="gcal-secret" type="password" autocomplete="new-password" spellcheck="false"><button class="eye" type="button" data-eye="gcal-secret" aria-label="Show client secret" aria-pressed="false"><span data-icon="eye"></span></button></div>
+                    <span class="help" id="gcal-secret-help"></span></div>
+                </div>
+              </details>
+              <div class="actions"><button class="btn primary" id="gcal-save" type="button"><span class="spin"></span><span class="bt">Save</span></button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="scrim dscrim" id="dscrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" aria-hidden="true">
+  <div class="drawer-h"><h3 id="d-title">Call</h3><button class="btn sm ghost" id="d-close" type="button" aria-label="Close"><span data-icon="close"></span></button></div>
+  <div class="drawer-b" id="d-body"></div>
+</aside>
+<div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const REFRESH_MS = 15000;
-let data = null, tab = "upcoming", lastOk = 0, timer = null;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let data = null, cal = null, settings = null, lastOk = 0, timer = null;
+let apptTab = "upcoming", callTab = "all", calDay = null, view = "overview";
 
-/* Icons: fixed SVG paths written in this file (never data from the server). */
+/* Icons (Lucide-style strokes, written here; never from the server). */
 const ICONS = {
   pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   phone: '<path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   gauge: '<path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13.5" r="1.2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   users: '<circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.7-3 3.2-4.8 6-4.8s5.3 1.8 6 4.8"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.9M17.5 14.9c1.8.6 3.1 2.2 3.5 4.6"/>',
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5"/>',
   bolt: '<path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12l1-8Z"/>',
   chart: '<path d="M4 19.5h16M7 16v-4M12 16V8M17 16v-7"/>',
+  db: '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-6"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.5-4.5M4 4.5v4h4M4 13a8 8 0 0 0 14.5 4.5M20 19.5v-4h-4"/>',
   logout: '<path d="M14 4.5h3.5A2.5 2.5 0 0 1 20 7v10a2.5 2.5 0 0 1-2.5 2.5H14M10 16.5 5.5 12 10 7.5M5.5 12H15"/>',
-  external: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   inbox: '<path d="M3.5 13.5 6 5h12l2.5 8.5V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4.5Z"/><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"/>',
+  eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 5.6A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.8M6.4 6.4A16.6 16.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.5 9.5 0 0 0 4.2-1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/>',
+  alert: '<path d="M12 8.5v4.5M12 16.5h.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  sheet: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M4.5 9h15M4.5 15h15M10 9v12"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+  copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  off: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7"/>',
 };
 function icon(name) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true");
-  s.innerHTML = ICONS[name] || "";
-  return s;
+  s.innerHTML = ICONS[name] || ""; return s;
 }
-document.querySelectorAll("[data-icon]").forEach((el) => el.append(icon(el.dataset.icon)));
+function paintIcons(root) { (root || document).querySelectorAll("[data-icon]").forEach((el) => { if (!el.querySelector("svg")) el.prepend(icon(el.dataset.icon)); }); }
+paintIcons();
 
-/* Build elements with textContent only, so caller-supplied text (names, reasons) can never inject markup. */
-function h(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined && text !== null) e.textContent = text;
-  return e;
-}
+/* Elements are built with textContent only: names and transcripts can never inject markup. */
+function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; }
 function put(parent, ...kids) { parent.replaceChildren(...kids); }
+function stagger(nodes) { nodes.forEach((n, i) => n.style.setProperty("--i", i)); return nodes; }
 
-const fmtBytes = (n) => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB";
 const fmtMs = (ms) => ms == null ? "–" : ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s";
-const waitClass = (ms) => ms == null ? "" : ms <= 650 ? "good" : ms <= 1000 ? "" : "bad";
-const OUTCOME = { booked: "Booked", cancelled: "Cancelled", info: "Info only", silent: "No speech" };
 const fmtDur = (s) => s == null ? "–" : s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s";
-const level = (ms, good, ok) => ms == null ? "off" : ms <= good ? "" : ms <= ok ? "warn" : "bad";
-
-/* Initials avatar with a calm colour picked from the name. */
-const AVATAR = ["#0d9488", "#0284c7", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#4f46e5", "#0891b2"];
+const fmtBytes = (n) => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB";
+const level = (ms, good, ok) => ms == null ? "off" : ms <= good ? "good" : ms <= ok ? "warn" : "bad";
+const OUTCOME = { booked: "Booked", cancelled: "Cancelled", info: "Info only", silent: "No speech" };
+const AV = ["#0e7490", "#047857", "#1d5fa8", "#9a3412", "#5b4bb7", "#0f766e", "#a16207", "#be123c"];
 function avatar(name) {
-  const parts = String(name || "?").trim().split(/\s+/).filter(Boolean);
-  const text = ((parts[0] || "?")[0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-  let hash = 0; for (const ch of String(name)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const a = h("span", "avatar", text); a.style.background = AVATAR[hash % AVATAR.length]; a.setAttribute("aria-hidden", "true");
-  return a;
+  const p = String(name || "?").trim().split(/\s+/).filter(Boolean);
+  const t = ((p[0] || "?")[0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
+  let x = 0; for (const c of String(name)) x = (x * 31 + c.charCodeAt(0)) >>> 0;
+  const a = h("span", "av", t); a.style.background = AV[x % AV.length]; a.setAttribute("aria-hidden", "true"); return a;
 }
+function empty(title, text) {
+  const e = h("div", "empty"), ic = h("div", "eic"); ic.append(icon("inbox")); e.append(ic, h("b", "", title)); if (text) e.append(h("span", "", text)); return e;
+}
+function skeleton(rows) {
+  const w = h("div", "card-b"); w.style.display = "grid"; w.style.gap = "12px";
+  for (let i = 0; i < rows; i++) { const s = h("div", "skel"); s.style.height = "44px"; w.append(s); }
+  return w;
+}
+function countUp(el, to, suffix) {
+  if (typeof to !== "number" || reduce) { el.textContent = (to ?? "–") + (to == null ? "" : suffix || ""); return; }
+  const from = Number(el.dataset.v || 0), t0 = performance.now(), dur = 700;
+  el.dataset.v = to;
+  const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(from + (to - from) * e) + (suffix || ""); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function toast(text, bad) {
+  const t = h("div", "toast" + (bad ? " bad" : "")); t.append(icon(bad ? "alert" : "check"), h("span", "", text));
+  $("toasts").append(t); setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 260); }, 3200);
+}
+function busy(btn, on) { btn.disabled = on; btn.classList.toggle("loading", on); }
 
 async function api(path, options) {
   const res = await fetch("/dashboard/api/" + path, { credentials: "same-origin", ...options });
   if (res.status === 401) { showLogin(); throw new Error("signed-out"); }
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Request failed (" + res.status + ")");
-  return res.json();
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) { const d = body.detail; throw new Error(typeof d === "string" ? d : "Request failed (" + res.status + ")"); }
+  return body;
 }
+const send = (path, method, body) => api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
 
-/* ---------- views ---------- */
+/* ---------- theme ---------- */
+function getTheme() { try { return localStorage.getItem("kodera-theme"); } catch { return null; } }
+function applyTheme(t) {
+  const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("theme-t").textContent = dark ? "Light theme" : "Dark theme";
+  const ic = $("theme").querySelector("svg"); if (ic) ic.replaceWith(icon(dark ? "sun" : "moon"));
+}
+$("theme").onclick = () => { const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; try { localStorage.setItem("kodera-theme", next); } catch {} applyTheme(next); };
+applyTheme(getTheme());
+
+/* ---------- login ---------- */
+(function wave() {
+  const w = $("wave"); const hs = [30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 75, 40, 85, 55, 30, 65, 90, 45, 70, 35, 60, 85, 50, 40];
+  hs.forEach((v, i) => { const s = h("span"); s.style.setProperty("--i", i); s.style.setProperty("--h", v + "%"); w.append(s); });
+})();
 function showLogin() {
-  clearInterval(timer);
-  $("app").hidden = true; $("login").hidden = false; $("password").focus();
+  clearInterval(timer); closeDrawer();
+  $("app").hidden = true; $("login").hidden = false; setTimeout(() => $("password").focus(), 50);
 }
 function showApp() { $("login").hidden = true; $("app").hidden = false; }
-
-function renderHero() {
-  const hr = new Date().getHours();
-  $("greeting").textContent = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
-  $("today").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) + " · here is how the phone receptionist is doing.";
+$("eye").onclick = () => toggleEye($("password"), $("eye"));
+document.querySelectorAll("[data-eye]").forEach((b) => { b.onclick = () => toggleEye($(b.dataset.eye), b); });
+function toggleEye(input, btn) {
+  const show = input.type === "password"; input.type = show ? "text" : "password";
+  btn.setAttribute("aria-pressed", String(show)); btn.setAttribute("aria-label", (show ? "Hide" : "Show") + " password");
+  btn.querySelector("svg").replaceWith(icon(show ? "eyeoff" : "eye"));
 }
-
-function renderKpis(k) {
-  const items = [
-    ["Today's appointments", k.appointments_today, "booked for today", "calendar", "teal"],
-    ["Upcoming", k.appointments_upcoming, "from now on", "users", "sky"],
-    ["Calls today", k.calls_today, k.calls_total + " in total", "phone", "violet"],
-    ["Average call", fmtDur(k.avg_call_seconds), "finished calls", "timer", "amber"],
-    ["Answer time", fmtMs(k.avg_response_ms), "caller waits · target 0.65 s", "bolt", "rose"],
-    ["Booking rate", k.booking_rate_percent == null ? "–" : k.booking_rate_percent + "%", k.bookings_7d + " bookings from " + k.calls_7d + " calls, 7 days", "chart", "green"],
-  ];
-  put($("kpis"), ...items.map(([label, value, sub, ic, tone]) => {
-    const c = h("div", "card kpi tone-" + tone), row = h("div", "row"), badge = h("span", "badge");
-    badge.append(icon(ic)); row.append(h("div", "label", label), badge);
-    c.append(row, h("div", "value num", value), h("div", "sub", sub));
-    return c;
-  }));
-}
-
-function renderTabs() {
-  const counts = { upcoming: data.appointments.upcoming.length, past: data.appointments.past.length, cancelled: data.appointments.cancelled.length };
-  const names = { upcoming: "Upcoming", past: "Past", cancelled: "Cancelled" };
-  put($("tabs"), ...Object.keys(names).map((key) => {
-    const b = h("button", "tab", names[key]);
-    b.append(h("span", "cnt num", counts[key]));
-    b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(tab === key));
-    b.onclick = () => { tab = key; renderTabs(); renderAppointments(); };
-    return b;
-  }));
-}
-
-function emptyState(text) {
-  const e = h("div", "empty"); e.append(icon("inbox"), document.createTextNode(text)); return e;
-}
-
-function renderAppointments() {
-  const rows = data.appointments[tab];
-  if (!rows.length) {
-    const msg = { upcoming: "No upcoming appointments yet.", past: "No past appointments.", cancelled: "Nothing cancelled." }[tab];
-    return put($("appointments"), emptyState(msg));
-  }
-  const table = h("table"), head = h("tr");
-  ["When", "Patient", "Phone", "Status"].forEach((t, i) => { const th = h("th", i === 2 ? "hide-sm" : "", t); head.append(th); });
-  const thead = h("thead"); thead.append(head); table.append(thead);
-  const body = h("tbody");
-  rows.forEach((a) => {
-    const tr = h("tr");
-    const when = h("td", "when num", a.date); when.append(h("span", "sub", a.time));
-    const who = h("td"), person = h("div", "person"), txt = h("div");
-    txt.append(h("div", "nm", a.patient), h("span", "sub", a.reason || "No reason given"));
-    person.append(avatar(a.patient), txt); who.append(person);
-    const phone = h("td", "hide-sm num muted", a.phone);
-    const status = h("td"), chips = h("div", "chips");
-    chips.append(h("span", "chip " + (a.status === "cancelled" ? "bad" : tab === "past" ? "" : "good"), a.status === "cancelled" ? "Cancelled" : tab === "past" ? "Done" : "Booked"));
-    if (a.by_phone_agent) chips.append(h("span", "chip violet", "AI call"));
-    if (a.source === "calcom") chips.append(h("span", "chip", "Cal.diy"));
-    status.append(chips);
-    tr.append(when, who, phone, status); body.append(tr);
-  });
-  table.append(body); put($("appointments"), table);
-}
-
-function renderCalls() {
-  if (!data.calls.length) return put($("calls"), emptyState("No calls yet."));
-  const ul = h("ul", "calls");
-  data.calls.forEach((c) => {
-    const li = h("li", "click"), left = h("div", "left"), ic = h("span", "callic" + (c.outcome === "booked" ? " booked" : ""));
-    ic.append(icon(c.outcome === "booked" ? "calendar" : "phone"));
-    const txt = h("div", "num", c.date + ", " + c.time);
-    li.tabIndex = 0; li.setAttribute("role", "button"); li.setAttribute("aria-label", "Open call from " + c.date + " " + c.time);
-    const bits = [c.from, fmtDur(c.duration_seconds)];
-    if (c.avg_response_ms != null) bits.push(fmtMs(c.avg_response_ms) + " answer");
-    txt.append(h("span", "sub", bits.join("  ·  ")));
-    left.append(ic, txt);
-    const right = h("div", "right");
-    const label = OUTCOME[c.outcome] || c.status;
-    right.append(h("span", "chip" + (c.outcome === "booked" ? " accent" : c.status === "completed" ? " good" : ""), label));
-    li.append(left, right);
-    li.onclick = () => openCall(c.id);
-    li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCall(c.id); } };
-    ul.append(li);
-  });
-  put($("calls"), ul);
-}
-
-async function openCall(id) {
-  const dlg = $("detail"), body = $("detail-body");
-  put(body, h("div", "muted", "Loading…"));
-  $("detail-title").textContent = "Call"; if (!dlg.open) dlg.showModal();
+$("password").addEventListener("keyup", (e) => { $("caps").hidden = !(e.getModifierState && e.getModifierState("CapsLock")); });
+$("login-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const btn = $("login-btn"), err = $("login-error"), pw = $("password");
+  if (!pw.value) { err.textContent = "Enter the staff password."; err.hidden = false; pw.focus(); return; }
+  busy(btn, true); err.hidden = true;
   try {
-    const d = await api("calls/" + id);
-    const c = d.call;
-    $("detail-title").textContent = c.date + ", " + c.time;
-    const meta = h("div", "meta");
-    meta.append(h("span", "num", c.from), h("span", "", "·"), h("span", "num", fmtDur(c.duration_seconds)),
-      h("span", "chip" + (c.outcome === "booked" ? " accent" : ""), OUTCOME[c.outcome] || c.status));
-    if (c.avg_response_ms != null) meta.append(h("span", "chip " + waitClass(c.avg_response_ms), "average answer " + fmtMs(c.avg_response_ms)));
+    const res = await fetch("/dashboard/api/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw.value }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Sign in failed");
+    pw.value = ""; start();
+  } catch (e) {
+    err.textContent = e.message === "Wrong password" ? "That password is not right. Check Caps Lock and try again." : e.message;
+    err.hidden = false; const card = document.querySelector(".login-card"); card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); pw.select();
+  } finally { busy(btn, false); }
+};
+
+/* ---------- navigation ---------- */
+const TITLES = { overview: "Overview", appointments: "Appointments", calls: "Calls", availability: "Availability", system: "System health", settings: "Settings" };
+let calmTimer = null;
+function animateNext() {
+  document.body.classList.remove("calm"); clearTimeout(calmTimer);
+  calmTimer = setTimeout(() => document.body.classList.add("calm"), 900);  // auto-refresh redraws quietly
+}
+function route() {
+  animateNext();
+  const name = (location.hash.slice(1).split("?")[0]) || "overview";
+  view = TITLES[name] ? name : "overview";
+  document.querySelectorAll(".view").forEach((s) => { const on = s.dataset.page === view; if (on && s.hidden) { s.hidden = false; s.style.animation = "none"; void s.offsetWidth; s.style.animation = ""; } else if (!on) s.hidden = true; });
+  document.querySelectorAll("#nav a").forEach((a) => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  $("title").textContent = TITLES[view];
+  closeMenu();
+  if (view === "settings") loadSettings();
+  if (view === "availability" && !cal) loadCalendar();
+  const q = new URLSearchParams(location.hash.split("?")[1] || "");
+  const g = q.get("google");
+  if (g) {
+    const msg = { connected: ["Google Calendar connected.", false], denied: ["Google sign-in was cancelled.", true], expired: ["The sign-in took too long. Try Connect again.", true], failed: ["Google did not give access. Check the client ID and secret.", true] }[g];
+    if (msg) toast(msg[0], msg[1]);
+    history.replaceState(null, "", "#" + view);
+  }
+}
+window.addEventListener("hashchange", route);
+function openMenu() { $("side").classList.add("open"); $("scrim").classList.add("on"); $("menu").setAttribute("aria-expanded", "true"); }
+function closeMenu() { $("side").classList.remove("open"); $("scrim").classList.remove("on"); $("menu").setAttribute("aria-expanded", "false"); }
+$("menu").onclick = openMenu; $("scrim").onclick = closeMenu;
+
+/* ---------- overview ---------- */
+function renderOverview() {
+  const k = data.kpis, hr = new Date().getHours();
+  $("greeting").textContent = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+  $("today").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) + " · " + data.clinic;
+  const items = [
+    ["Today", k.appointments_today, "", "appointments", "calendar", "t-prim"],
+    ["Upcoming", k.appointments_upcoming, "", "from now on", "users", "t-info"],
+    ["Calls today", k.calls_today, "", k.calls_total + " in total", "phone", "t-vio"],
+    ["Booking rate", k.booking_rate_percent, "%", k.bookings_7d + " of " + k.calls_7d + " calls, 7 days", "chart", "t-acc"],
+    ["Average call", null, fmtDur(k.avg_call_seconds), "finished calls", "timer", "t-warn"],
+    ["Answer time", null, fmtMs(k.avg_response_ms), "target under 0.65 s", "bolt", (k.avg_response_ms || 0) > 1000 ? "t-bad" : "t-acc"],
+  ];
+  const kp = $("kpis");
+  if (kp.children.length !== items.length) {
+    put(kp, ...stagger(items.map(([label, , , sub, ic, tone]) => {
+      const c = h("div", "card kpi " + tone), r = h("div", "top-row"), b = h("span", "ic"); b.append(icon(ic));
+      r.append(h("span", "lbl", label), b); c.append(r, h("div", "val num"), h("div", "sub")); return c;
+    })));
+  }
+  items.forEach(([, num, text, sub, , tone], i) => {
+    const c = kp.children[i]; c.className = "card kpi " + tone;
+    const v = c.querySelector(".val"); if (num === null) v.textContent = text; else countUp(v, num, text);
+    c.querySelector(".sub").textContent = sub;
+  });
+
+  const now = new Date().toDateString();
+  const today = data.appointments.upcoming.filter((a) => new Date(a.iso).toDateString() === now);
+  $("today-title").textContent = today.length ? "Today's appointments" : "Next appointments";
+  const shown = (today.length ? today : data.appointments.upcoming).slice(0, 6);
+  put($("today-list"), shown.length ? apptList(shown) : empty("No appointments yet", "New bookings appear here within seconds."));
+  put($("recent-calls"), data.calls.length ? callList(data.calls.slice(0, 6)) : empty("No calls yet", "Calls appear here as soon as they end."));
+
+  const v = (data.performance || {}).voice || {};
+  if (v.samples) {
+    $("speed-chip").className = "chip " + (v.p50_ms <= 650 ? "good" : v.p50_ms <= 1000 ? "warn" : "bad");
+    $("speed-chip").textContent = v.within_target_percent + "% on target";
+    const parts = [["Speech-to-text", v.avg_stt_ms], ["AI model", v.avg_llm_ms], ["Voice", v.avg_tts_ms]];
+    const max = Math.max(1, ...parts.map((p) => p[1] || 0));
+    const rows = parts.map(([n, ms]) => { const r = h("div", "bar"), m = h("div", "meter"), f = h("i"); m.append(f); r.append(h("span", "n", n), m, h("span", "ms num", fmtMs(ms))); requestAnimationFrame(() => { f.style.width = Math.max(3, ((ms || 0) / max) * 100) + "%"; }); return r; });
+    const sum = h("p", "muted"); sum.style.margin = "0 0 14px"; sum.textContent = "Typical answer " + fmtMs(v.p50_ms) + " · slowest 5% " + fmtMs(v.p95_ms) + " · from the last " + v.samples + " answers. Where the time goes:";
+    const bars = h("div", "bars"); bars.append(...rows); put($("speed"), sum, bars);
+  } else { $("speed-chip").textContent = "no data"; put($("speed"), h("p", "muted", "No recorded answers yet.")); }
+}
+function apptList(rows) {
+  const ul = h("ul", "list");
+  ul.append(...stagger(rows.map((a) => {
+    const li = h("li"), mid = h("div", "mid"), end = h("div", "end");
+    mid.append(h("b", "", a.patient), h("span", "sub2", [a.doctor, a.reason].filter(Boolean).join(" · ") || "No reason given"));
+    end.append(h("b", "num", a.time), h("span", "sub2", a.date));
+    li.append(avatar(a.patient), mid, end); li.style.animation = "rise .35s var(--ease) both"; li.style.animationDelay = (rows.indexOf(a) * 40) + "ms"; return li;
+  })));
+  return ul;
+}
+function callList(rows) {
+  const ul = h("ul", "list");
+  rows.forEach((c, i) => {
+    const li = h("li", "click"), ic = h("span", "lic" + (c.outcome === "booked" ? " ok" : "")), mid = h("div", "mid"), end = h("div", "end");
+    ic.append(icon(c.outcome === "booked" ? "calendar" : "phone"));
+    const bits = [c.from, fmtDur(c.duration_seconds)]; if (c.avg_response_ms != null) bits.push(fmtMs(c.avg_response_ms) + " answers");
+    mid.append(h("b", "num", c.date + ", " + c.time), h("span", "sub2", bits.join(" · ")));
+    end.append(h("span", "chip " + (c.outcome === "booked" ? "good" : c.status === "completed" ? "info" : ""), OUTCOME[c.outcome] || c.status));
+    li.append(ic, mid, end); li.tabIndex = 0; li.setAttribute("role", "button"); li.setAttribute("aria-label", "Open call " + c.date + " " + c.time);
+    li.onclick = () => openCall(c.id); li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCall(c.id); } };
+    li.style.animation = "rise .35s var(--ease) both"; li.style.animationDelay = (i * 35) + "ms"; ul.append(li);
+  });
+  return ul;
+}
+
+/* ---------- appointments ---------- */
+function renderAppointments() {
+  const A = data.appointments, names = { upcoming: "Upcoming", past: "Past", cancelled: "Cancelled" };
+  put($("appt-tabs"), ...Object.keys(names).map((k) => {
+    const b = h("button", "", names[k]); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(apptTab === k));
+    b.append(h("span", "cnt num", A[k].length)); b.onclick = () => { apptTab = k; animateNext(); renderAppointments(); }; return b;
+  }));
+  const q = $("appt-q").value.trim().toLowerCase();
+  const rows = A[apptTab].filter((a) => !q || [a.patient, a.doctor, a.reason, a.date].join(" ").toLowerCase().includes(q));
+  if (!rows.length) return put($("appt-table"), empty(q ? "Nothing matches “" + q + "”" : { upcoming: "No upcoming appointments", past: "No past appointments", cancelled: "Nothing cancelled" }[apptTab], q ? "Try another name or date." : ""));
+  const t = h("table"), th = h("thead"), hr = h("tr");
+  ["When", "Patient", "Doctor", "Phone", "Status"].forEach((x, i) => hr.append(h("th", i === 3 || i === 2 ? "hide-sm" : "", x)));
+  th.append(hr); t.append(th);
+  const tb = h("tbody");
+  rows.forEach((a, i) => {
+    const tr = h("tr"); tr.style.setProperty("--i", i);
+    const when = h("td", "when"); when.append(h("b", "num", a.time), h("span", "sub2", a.date));
+    const who = h("td"), w = h("div", "who"), tx = h("div"); tx.append(h("b", "", a.patient), h("span", "sub2", a.reason || "No reason given")); w.append(avatar(a.patient), tx); who.append(w);
+    const st = h("td"), chips = h("div"); chips.style.display = "flex"; chips.style.gap = "6px"; chips.style.flexWrap = "wrap";
+    chips.append(h("span", "chip " + (a.status === "cancelled" ? "bad" : apptTab === "past" ? "" : "good"), a.status === "cancelled" ? "Cancelled" : apptTab === "past" ? "Done" : "Booked"));
+    if (a.by_phone_agent) chips.append(h("span", "chip prim", "AI call"));
+    if (a.source && a.source !== "local" && a.source !== "phone") chips.append(h("span", "chip", a.source === "hms" ? "Hospital app" : a.source === "calcom" ? "Cal.diy" : a.source));
+    st.append(chips);
+    tr.append(when, who, h("td", "hide-sm", a.doctor || "–"), h("td", "hide-sm num muted", a.phone), st); tb.append(tr);
+  });
+  t.append(tb); put($("appt-table"), t);
+}
+$("appt-q").addEventListener("input", () => data && renderAppointments());
+
+/* ---------- calls ---------- */
+function renderCalls() {
+  const C = data.calls, f = { all: "All", booked: "Booked", other: "Not booked" };
+  const counts = { all: C.length, booked: C.filter((c) => c.outcome === "booked").length }; counts.other = counts.all - counts.booked;
+  put($("call-tabs"), ...Object.keys(f).map((k) => {
+    const b = h("button", "", f[k]); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(callTab === k));
+    b.append(h("span", "cnt num", counts[k])); b.onclick = () => { callTab = k; animateNext(); renderCalls(); }; return b;
+  }));
+  const q = $("call-q").value.trim().toLowerCase();
+  const rows = C.filter((c) => (callTab === "all" || (callTab === "booked") === (c.outcome === "booked")) && (!q || [c.date, c.time, c.from].join(" ").toLowerCase().includes(q)));
+  put($("call-list"), rows.length ? callList(rows) : empty("No calls here", q ? "Try another search." : ""));
+}
+$("call-q").addEventListener("input", () => data && renderCalls());
+
+let lastFocus = null;
+function openDrawer() { lastFocus = document.activeElement; $("drawer").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false"); $("dscrim").classList.add("on"); setTimeout(() => $("d-close").focus(), 60); }
+function closeDrawer() { if (!$("drawer").classList.contains("open")) return; $("drawer").classList.remove("open"); $("drawer").setAttribute("aria-hidden", "true"); $("dscrim").classList.remove("on"); if (lastFocus) lastFocus.focus(); }
+$("d-close").onclick = closeDrawer; $("dscrim").onclick = closeDrawer;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawer(); closeMenu(); } });
+async function openCall(id) {
+  put($("d-body"), skeleton(5)); $("d-title").textContent = "Call"; openDrawer();
+  try {
+    const d = await api("calls/" + id), c = d.call;
+    $("d-title").textContent = c.date + ", " + c.time;
+    const meta = h("div"); meta.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;align-items:center";
+    meta.append(h("span", "chip", c.from), h("span", "chip", fmtDur(c.duration_seconds)), h("span", "chip " + (c.outcome === "booked" ? "good" : ""), OUTCOME[c.outcome] || c.status));
+    if (c.avg_response_ms != null) meta.append(h("span", "chip " + (c.avg_response_ms <= 650 ? "good" : c.avg_response_ms <= 1000 ? "warn" : "bad"), "answers " + fmtMs(c.avg_response_ms)));
     const parts = [meta];
-
     const summary = (d.events.find((e) => e.type === "call.summary") || {}).data || {};
-    const actions = h("div", "box"); actions.append(h("h4", "", "What the agent did"));
-    d.appointments.forEach((a) => actions.append(h("p", "tool-ok", "Booked " + a.patient + " for " + a.date + " at " + a.time + (a.reason ? " (" + a.reason + ")" : ""))));
-    (summary.guard_reasons || []).forEach((r) => actions.append(h("p", "tool-bad", "Safety guard blocked a reply: " + r)));
-    if (actions.children.length > 1) parts.push(actions);
-
+    const act = h("div", "box"); act.append(h("h4", "", "What the receptionist did"));
+    d.appointments.forEach((a) => act.append(h("p", "", "✓ Booked " + a.patient + " for " + a.date + " at " + a.time + (a.reason ? " (" + a.reason + ")" : ""))));
+    (summary.guard_reasons || []).forEach((r) => act.append(h("p", "", "Safety check stopped a reply: " + r)));
+    if (act.children.length > 1) parts.push(act);
     const chat = h("div", "chat");
-    if (!d.turns.length) chat.append(h("div", "muted", "No conversation was recorded for this call."));
-    d.turns.forEach((t) => {
-      const b = h("div", "turn " + t.role); b.append(h("span", "who", (t.role === "caller" ? "Caller" : "Agent") + " · " + t.time), document.createTextNode(t.text));
+    if (!d.turns.length) chat.append(h("p", "muted", "No conversation was recorded for this call."));
+    d.turns.forEach((t, i) => {
+      const b = h("div", "bub " + t.role); b.style.setProperty("--i", i);
+      b.append(h("span", "w", (t.role === "caller" ? "Caller" : "Receptionist") + " · " + t.time), document.createTextNode(t.text));
       if (t.role === "agent" && t.response_ms != null) {
-        const row = h("div", "timing");
-        row.append(h("span", "chip " + waitClass(t.response_ms), "answered in " + fmtMs(t.response_ms)));
-        [["STT", t.stt_ms], ["LLM", t.llm_ms], ["Voice", t.tts_ms]].forEach(([n, v]) => { if (v != null) row.append(h("span", "chip", n + " " + fmtMs(v))); });
-        b.append(row);
+        const tm = h("div", "tm"); tm.append(h("span", "chip " + (t.response_ms <= 650 ? "good" : t.response_ms <= 1500 ? "warn" : "bad"), "answered in " + fmtMs(t.response_ms)));
+        [["Speech", t.stt_ms], ["AI", t.llm_ms], ["Voice", t.tts_ms]].forEach(([n, v]) => { if (v != null) tm.append(h("span", "chip", n + " " + fmtMs(v))); });
+        b.append(tm);
       }
       chat.append(b);
     });
-    parts.push(chat);
-    put(body, ...parts);
-  } catch (e) { if (e.message !== "signed-out") put(body, h("div", "banner", "Could not load this call: " + e.message)); else dlg.close(); }
-}
-$("detail-close").onclick = () => $("detail").close();
-$("detail").addEventListener("click", (e) => { if (e.target === $("detail")) $("detail").close(); });
-
-function tile(title, value, unit, hint, lvl) {
-  const t = h("div", "tile"), top = h("div", "top");
-  top.append(h("span", "dot " + lvl), h("span", "", title));
-  const big = h("div", "big num", value == null ? "–" : value); if (unit && value != null) big.append(h("span", "muted", " " + unit));
-  t.append(top, big, h("div", "hint", hint)); return t;
+    parts.push(chat); put($("d-body"), ...parts);
+  } catch (e) { if (e.message === "signed-out") closeDrawer(); else put($("d-body"), h("div", "banner", "Could not load this call: " + e.message)); }
 }
 
-function renderPerformance() {
-  const p = data.performance, pg = p.postgres, r = p.redis, v = p.voice || {};
-  const voiceTile = v.samples
-    ? tile("Voice response (median)", v.p50_ms, "ms", "Target " + v.target_ms + " ms · slowest 5%: " + v.p95_ms + " ms · " + v.within_target_percent + "% on target", level(v.p50_ms, 650, 1000))
-    : tile("Voice response", null, "", "No recorded calls yet", "off");
-  put($("tiles"), voiceTile,
-    tile("Postgres response", p.postgres_ping_ms, "ms", "Simple query, median of 5", level(p.postgres_ping_ms, 10, 50)),
-    tile("Booking slot lookup", p.slot_lookup_ms, "ms", p.booking_backend_error ? "Booking system error: " + p.booking_backend_error : (p.booking_backend === "calcom" ? "Cal.diy, the caller waits for this" : "Local database, the caller waits for this"), p.booking_backend_error ? "bad" : level(p.slot_lookup_ms, p.booking_backend === "calcom" ? 400 : 40, p.booking_backend === "calcom" ? 1000 : 120)),
-    tile("Redis response", r ? r.ping_ms : null, "ms", r ? "Redis " + r.version + " · " + r.keys + " keys" : "Redis not reachable", r ? level(r.ping_ms, 5, 25) : "bad"),
-    tile("Postgres cache hits", pg && pg.cache_hit_percent != null ? pg.cache_hit_percent : null, "%", "Reads served from memory", pg && pg.cache_hit_percent != null ? (pg.cache_hit_percent >= 95 ? "" : pg.cache_hit_percent >= 85 ? "warn" : "bad") : "off"));
-
-  const entries = Object.entries(p.query_ms).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...entries.map((e) => e[1]));
-  put($("bars"), ...entries.map(([name, ms]) => {
-    const row = h("div", "bar"), track = h("div", "track"), fill = h("div", "fill");
-    fill.style.width = Math.max(2, (ms / max) * 100) + "%"; track.append(fill);
-    row.append(h("span", "name", name), track, h("span", "ms num", ms + " ms")); return row;
-  }));
-
-  if (pg && pg.tables.length) {
-    const t = h("table", "mini"), head = h("tr");
-    ["Table", "Rows", "Size"].forEach((x) => head.append(h("th", "", x)));
-    const th = h("thead"); th.append(head); t.append(th);
-    const b = h("tbody");
-    pg.tables.forEach((x) => { const tr = h("tr"); tr.append(h("td", "", x.name), h("td", "num", x.rows), h("td", "num", fmtBytes(x.bytes))); b.append(tr); });
-    t.append(b); put($("tables"), t);
-  } else put($("tables"), h("div", "muted", "No table statistics."));
-
-  const foot = [];
-  if (pg) foot.push("PostgreSQL " + pg.version + " · database " + fmtBytes(pg.size_bytes) + " · " + pg.connections + " connections");
-  if (r) foot.push("Redis memory " + r.memory);
-  if (v.samples) foot.push("Where the wait goes (average): speech-to-text " + fmtMs(v.avg_stt_ms) + ", LLM " + fmtMs(v.avg_llm_ms) + ", voice " + fmtMs(v.avg_tts_ms) + " · from the last " + v.samples + " answers");
-  $("foot").textContent = foot.join("   |   ");
-}
-
-function renderAll() {
-  $("brand").replaceChildren(document.createTextNode(data.clinic + " "), h("span", "", "dashboard"));
-  document.title = data.clinic + " · Dashboard";
-  const cal = $("cal-link"); cal.hidden = !data.cal_url; if (data.cal_url) cal.href = data.cal_url;
-  renderHero(); renderKpis(data.kpis); renderTabs(); renderAppointments(); renderCalls(); renderPerformance();
-}
-
-/* ---------- calendar ---------- */
-let calDay = null;
-function renderCalendar(c) {
-  const st = $("cal-status"), note = $("cal-note");
-  const name = c.backend === "calcom" ? "Cal.diy" : "Built-in calendar";
+/* ---------- availability ---------- */
+function renderCalendar() {
+  const c = cal, st = $("cal-status");
+  const name = c.backend === "calcom" ? "Cal.diy" : c.backend === "hms" ? "Hospital app" : "Built-in calendar";
   st.className = "chip " + (c.status === "ok" ? "good" : "bad");
   st.textContent = c.status === "ok" ? name + " · connected" : c.status === "not_configured" ? name + " · not set up" : name + " · not reachable";
-  note.hidden = c.status === "ok" && c.backend !== "local";
-  note.textContent = c.status !== "ok" ? (c.error || "") : "Bookings use the built-in table. Switch to Cal.diy with BOOKING_BACKEND=calcom (see calcom/README.md).";
-  put($("cal-links"), ...c.links.map((l) => { const a = h("a", "", l.label + " ↗"); a.href = l.url; a.target = "_blank"; a.rel = "noopener"; return a; }));
+  $("cal-note").hidden = c.status === "ok"; $("cal-note").textContent = c.error || "";
+  put($("cal-links"), ...c.links.map((l) => { const a = h("a", "btn sm", l.label); a.href = l.url; a.target = "_blank"; a.rel = "noopener"; return a; }));
   const days = c.days || [];
   if (!calDay || !days.some((d) => d.date === calDay)) calDay = (days.find((d) => d.free) || days[0] || {}).date;
-  put($("cal-days"), ...days.map((d) => {
+  put($("cal-days"), ...stagger(days.map((d) => {
     const b = h("button", "day" + (d.free ? "" : " none")); b.type = "button"; b.setAttribute("aria-pressed", String(d.date === calDay));
     b.append(h("div", "d", d.label), h("div", "n num", d.closed ? "Closed" : d.free), h("div", "d", d.closed ? "" : "free slots"));
-    b.onclick = () => { calDay = d.date; renderCalendar(c); };
-    return b;
-  }));
+    b.onclick = () => { calDay = d.date; animateNext(); renderCalendar(); }; return b;
+  })));
   const sel = days.find((d) => d.date === calDay);
-  put($("cal-times"), ...(sel && sel.times.length ? sel.times.map((t) => h("span", "chip num", t)) : [h("span", "muted", sel ? (sel.closed ? "The clinic is closed on this day." : "No free slots on this day.") : "")]));
+  put($("cal-times"), ...(sel && sel.times.length ? stagger(sel.times.map((t) => h("span", "chip num", t))) : [h("span", "muted", sel ? (sel.closed ? "The clinic is closed on this day." : "No free slots on this day.") : "")]));
 }
 async function loadCalendar() {
-  try { renderCalendar(await api("calendar")); }
+  try { cal = await api("calendar"); renderCalendar(); }
   catch (e) { if (e.message !== "signed-out") { $("cal-status").className = "chip bad"; $("cal-status").textContent = "Calendar unavailable"; } }
 }
 
+/* ---------- system ---------- */
+function tile(title, value, unit, hint, lvl) {
+  const t = h("div", "tile"), top = h("div", "h"); top.append(h("span", "dot " + lvl), h("span", "", title));
+  const v = h("div", "v num", value == null ? "–" : value); if (unit && value != null) v.append(h("span", "muted", " " + unit));
+  t.append(top, v, h("div", "s", hint)); return t;
+}
+function renderSystem() {
+  const p = data.performance, pg = p.postgres, r = p.redis, v = p.voice || {};
+  put($("tiles"), ...stagger([
+    v.samples ? tile("Voice answer (typical)", v.p50_ms, "ms", "Target " + v.target_ms + " ms · slowest 5% " + v.p95_ms + " ms", level(v.p50_ms, 650, 1000)) : tile("Voice answer", null, "", "No recorded calls yet", "off"),
+    tile("Database", p.postgres_ping_ms, "ms", "Simple query, median of 5", level(p.postgres_ping_ms, 10, 50)),
+    tile("Slot lookup", p.slot_lookup_ms, "ms", p.booking_backend_error ? "Error: " + p.booking_backend_error : "The caller waits for this", p.booking_backend_error ? "bad" : level(p.slot_lookup_ms, 400, 1500)),
+    tile("Redis", r ? r.ping_ms : null, "ms", r ? "Redis " + r.version + " · " + r.keys + " keys" : "Not reachable", r ? level(r.ping_ms, 5, 25) : "bad"),
+    tile("Cache hits", pg && pg.cache_hit_percent != null ? pg.cache_hit_percent : null, "%", "Reads served from memory", pg && pg.cache_hit_percent != null ? (pg.cache_hit_percent >= 95 ? "good" : pg.cache_hit_percent >= 85 ? "warn" : "bad") : "off"),
+  ]));
+  const entries = Object.entries(p.query_ms).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...entries.map((e) => e[1]));
+  put($("bars"), ...entries.map(([n, ms]) => { const r2 = h("div", "bar"), m = h("div", "meter"), f = h("i"); m.append(f); r2.append(h("span", "n", n), m, h("span", "ms num", ms + " ms")); requestAnimationFrame(() => { f.style.width = Math.max(2, (ms / max) * 100) + "%"; }); return r2; }));
+  if (pg && pg.tables.length) {
+    const t = h("table"), th = h("thead"), hr = h("tr"); ["Table", "Rows", "Size"].forEach((x) => hr.append(h("th", "", x))); th.append(hr); t.append(th);
+    const b = h("tbody"); pg.tables.forEach((x, i) => { const tr = h("tr"); tr.style.setProperty("--i", i); tr.append(h("td", "", x.name), h("td", "num", x.rows), h("td", "num", fmtBytes(x.bytes))); b.append(tr); });
+    t.append(b); put($("tables"), t);
+  } else put($("tables"), empty("No table statistics"));
+  const foot = []; if (pg) foot.push("PostgreSQL " + pg.version + " · " + fmtBytes(pg.size_bytes) + " · " + pg.connections + " connections"); if (r) foot.push("Redis memory " + r.memory);
+  $("foot").textContent = foot.join("  ·  ");
+}
+
+/* ---------- settings ---------- */
+function setSwitch(el, on) { el.setAttribute("aria-checked", String(!!on)); }
+$("sheet-on").onclick = () => setSwitch($("sheet-on"), $("sheet-on").getAttribute("aria-checked") !== "true");
+$("cal-on").onclick = () => setSwitch($("cal-on"), $("cal-on").getAttribute("aria-checked") !== "true");
+function stateBox(el, kind, title, text, ic) {
+  el.className = "state " + kind; const s = h("span", "sic"); s.append(icon(ic)); const t = h("div"); t.append(h("b", "", title), h("span", "", text)); put(el, s, t);
+}
+function healthText(hl) { return hl ? (hl.ok === "true" ? "Last check OK" : "Last problem") + ": " + hl.detail : ""; }
+function renderSettings() {
+  const s = settings.sheet, c = settings.calendar;
+  setSwitch($("sheet-on"), s.on);
+  if (document.activeElement !== $("sheet-url")) $("sheet-url").value = s.url || "";
+  $("sheet-secret").value = ""; $("sheet-secret").placeholder = s.secret_hint ? "Saved (" + s.secret_hint + "). Leave empty to keep it." : "Paste the secret";
+  if (!s.url) stateBox($("sheet-state"), "off", "Not set up", "Paste the Apps Script URL and secret, then Save.", "off");
+  else if (!s.enabled) stateBox($("sheet-state"), "off", "Turned off", "Bookings are not copied. Switch it on and Save.", "off");
+  else if (s.health && s.health.ok === "false") stateBox($("sheet-state"), "bad", "Problem", s.health.detail, "alert");
+  else stateBox($("sheet-state"), "ok", "Copying bookings", healthText(s.health) || "Every booking adds a row.", "check");
+
+  setSwitch($("cal-on"), c.on);
+  if (document.activeElement !== $("gcal-id")) $("gcal-id").value = c.calendar_id || "primary";
+  if (document.activeElement !== $("gcal-client")) $("gcal-client").value = c.client_id || "";
+  $("gcal-secret").value = ""; $("gcal-secret").placeholder = c.client_secret_hint ? "Saved (" + c.client_secret_hint + "). Leave empty to keep it." : "Paste the client secret";
+  $("gcal-redirect").value = c.redirect_uri;
+  $("gcal-disconnect").hidden = !c.connected;
+  $("gcal-connect").querySelector(".bt").textContent = c.connected ? "Reconnect" : "Connect Google Calendar";
+  $("gcal-connect").disabled = !c.can_connect;
+  $("gcal-secret-help").textContent = c.can_connect ? "" : "Save the client ID and secret first, then Connect.";
+  if (!c.can_connect) $("gcal-adv").open = true;
+  if (!c.connected) stateBox($("gcal-state"), "off", "Not connected", c.can_connect ? "Click Connect and allow access with the clinic's Google account." : "Set up the OAuth client below first.", "off");
+  else if (!c.enabled) stateBox($("gcal-state"), "off", "Connected, turned off", (c.account || "Google account") + " · switch on and Save to copy bookings.", "off");
+  else if (c.health && c.health.ok === "false") stateBox($("gcal-state"), "bad", "Problem", c.health.detail, "alert");
+  else stateBox($("gcal-state"), "ok", "Connected" + (c.account ? " as " + c.account : ""), healthText(c.health) || "Every booking creates an event.", "check");
+}
+async function loadSettings() {
+  try { settings = await api("settings"); renderSettings(); }
+  catch (e) { if (e.message !== "signed-out") toast("Could not load settings: " + e.message, true); }
+}
+function showResult(el, ok, text) { el.className = "result " + (ok ? "ok" : "bad"); put(el, icon(ok ? "check" : "alert"), h("span", "", text)); }
+$("sheet-save").onclick = async () => {
+  const b = $("sheet-save"); busy(b, true); $("sheet-err").textContent = "";
+  const body = { enabled: $("sheet-on").getAttribute("aria-checked") === "true", url: $("sheet-url").value.trim() };
+  if ($("sheet-secret").value) body.secret = $("sheet-secret").value;
+  try { settings = await send("settings/sheet", "PUT", body); renderSettings(); toast("Google Sheet settings saved."); }
+  catch (e) { $("sheet-err").textContent = e.message; toast(e.message, true); } finally { busy(b, false); }
+};
+$("sheet-test").onclick = async () => {
+  const b = $("sheet-test"); busy(b, true); put($("sheet-result"));
+  try { const r = await send("settings/sheet/test", "POST"); showResult($("sheet-result"), r.ok, r.message); loadSettings(); }
+  catch (e) { showResult($("sheet-result"), false, e.message); } finally { busy(b, false); }
+};
+$("gcal-save").onclick = async () => {
+  const b = $("gcal-save"); busy(b, true);
+  const body = { enabled: $("cal-on").getAttribute("aria-checked") === "true", calendar_id: $("gcal-id").value.trim() || "primary", client_id: $("gcal-client").value.trim() };
+  if ($("gcal-secret").value) body.client_secret = $("gcal-secret").value;
+  try { settings = await send("settings/calendar", "PUT", body); renderSettings(); toast("Google Calendar settings saved."); }
+  catch (e) { toast(e.message, true); } finally { busy(b, false); }
+};
+$("gcal-test").onclick = async () => {
+  const b = $("gcal-test"); busy(b, true); put($("gcal-result"));
+  try { const r = await send("settings/calendar/test", "POST"); showResult($("gcal-result"), r.ok, r.message); loadSettings(); }
+  catch (e) { showResult($("gcal-result"), false, e.message); } finally { busy(b, false); }
+};
+$("gcal-connect").onclick = () => { location.href = "/dashboard/api/google/connect"; };
+$("gcal-disconnect").onclick = async () => {
+  if (!confirm("Disconnect Google Calendar? New bookings will no longer be copied there.")) return;
+  const b = $("gcal-disconnect"); busy(b, true);
+  try { settings = await send("settings/calendar/disconnect", "POST"); renderSettings(); toast("Google Calendar disconnected."); }
+  catch (e) { toast(e.message, true); } finally { busy(b, false); }
+};
+$("copy-redirect").onclick = async () => {
+  try { await navigator.clipboard.writeText($("gcal-redirect").value); toast("Redirect URI copied."); }
+  catch { $("gcal-redirect").select(); toast("Select and copy the address.", true); }
+};
+
 /* ---------- loading ---------- */
+function renderAll() {
+  $("brand").textContent = data.clinic; $("art-clinic").textContent = data.clinic; document.title = data.clinic + " · Console";
+  $("nav-appts").textContent = data.appointments.upcoming.length; $("nav-calls").textContent = data.calls.length;
+  renderOverview(); renderAppointments(); renderCalls(); renderSystem();
+}
 async function load() {
   try {
     data = await api("overview");
-    showApp(); renderAll(); loadCalendar();
-    $("error").hidden = true; lastOk = Date.now();
-    const d = $("live-dot"); d.className = "dot"; void d.offsetWidth; d.classList.add("pulse");
-    tick();
+    const first = $("app").hidden; showApp(); if (first) route();  // route() animates once
+    renderAll(); if (view === "availability" || cal) loadCalendar();
+    $("error").hidden = true; lastOk = Date.now(); $("live").classList.remove("bad"); tick();
   } catch (e) {
     if (e.message === "signed-out") return;
-    $("error-text").textContent = "Could not refresh: " + e.message; $("error").hidden = false;
-    $("live-dot").className = "dot bad";
+    $("error-text").textContent = "Could not refresh: " + e.message; $("error").hidden = false; $("live").classList.add("bad"); $("updated").textContent = "Offline";
   }
 }
-function tick() {
-  if (!lastOk) return;
-  const s = Math.round((Date.now() - lastOk) / 1000);
-  $("updated").textContent = "Updated " + (s < 5 ? "just now" : s + "s ago");
-}
+function tick() { if (!lastOk) return; const s = Math.round((Date.now() - lastOk) / 1000); $("updated").textContent = s < 5 ? "Live · just now" : "Live · " + s + "s ago"; }
 function start() {
   clearInterval(timer);
+  put($("today-list"), skeleton(3)); put($("recent-calls"), skeleton(3));
   timer = setInterval(() => { tick(); if (document.visibilityState === "visible" && Date.now() - lastOk >= REFRESH_MS) load(); }, 1000);
   load();
 }
-
-$("refresh").onclick = load; $("retry").onclick = load;
+$("refresh").onclick = async () => { const b = $("refresh"); b.disabled = true; await load(); if (view === "settings") await loadSettings(); b.disabled = false; toast("Updated."); };
+$("retry").onclick = load;
 $("logout").onclick = async () => { await fetch("/dashboard/api/logout", { method: "POST", credentials: "same-origin" }); data = null; lastOk = 0; showLogin(); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && $("login").hidden) load(); });
-
-$("login-form").onsubmit = async (ev) => {
-  ev.preventDefault();
-  const btn = $("login-btn"), err = $("login-error");
-  btn.disabled = true; err.textContent = "";
-  try {
-    const res = await fetch("/dashboard/api/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("password").value }) });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Sign in failed");
-    $("password").value = ""; start();
-  } catch (e) { err.textContent = e.message; $("password").select(); }
-  finally { btn.disabled = false; }
-};
 
 start();
 </script>

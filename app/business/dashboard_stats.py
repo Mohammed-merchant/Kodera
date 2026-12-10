@@ -77,6 +77,7 @@ def _appointment_row(a: Appointment, sched: appts.Schedule) -> dict[str, Any]:
         "status": a.status,
         "by_phone_agent": bool(a.booked_via_call),
         "source": a.source,
+        "doctor": a.doctor or "",
         **_labels(a.slot_start, sched),
     }
 

@@ -24,6 +24,7 @@ from urllib.parse import quote
 import httpx
 import structlog
 
+from app.business import integrations
 from app.business.appointments import Outcome, Schedule
 from app.core.config import Settings
 from app.core.privacy import mask_number
@@ -131,17 +132,20 @@ async def with_retries(
             await asyncio.sleep(delay)
         try:
             if await attempt_once():
+                integrations.record("calendar", True, f"{action} saved")
                 return True
         except CalendarAuthError as exc:
             log.error(
                 "google_calendar_auth_failed",
                 error=str(exc),
-                hint="run scripts/google_calendar_auth.py again and update GOOGLE_REFRESH_TOKEN",
+                hint="Dashboard > Settings > Google Calendar > Connect again",
             )
+            integrations.record("calendar", False, "Google refused the sign-in: connect again.")
             return False
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             log.warning("google_calendar_unreachable", attempt=attempt, error=type(exc).__name__)
     log.error("google_calendar_gave_up", action=action, phone=mask_number(phone))
+    integrations.record("calendar", False, "Google Calendar did not answer (3 tries).")
     return False
 
 

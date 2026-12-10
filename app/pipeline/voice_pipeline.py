@@ -22,6 +22,7 @@ from fastapi import WebSocket
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.business import integrations
 from app.business.appointments import schedule_from_settings
 from app.business.booking_backend import doctor_list
 from app.business.call_flush import flush_call
@@ -427,9 +428,12 @@ async def run_call(
     greeting = build_greeting(settings, language)
     greeting_pcm = greeting_audio.cached(settings, language)
     filler = greeting_audio.filler(language)
+    # Google Sheet / Calendar as set in the dashboard right now (no restart needed).
+    booking_settings = await integrations.effective_settings(settings, session_factory)
     tools = build_tools(
-        settings, session_factory, caller_number=caller_number, call_sid=call_sid, recorder=recorder
-    )
+        booking_settings, session_factory, caller_number=caller_number, call_sid=call_sid,
+        recorder=recorder,
+    )  # fmt: skip
     # The greeting is spoken with say() and kept out of the history there, so it is put into
     # the history here. Without it the model does not know it already greeted, and answers
     # every "hello" with the greeting again.

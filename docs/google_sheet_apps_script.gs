@@ -27,6 +27,7 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     if (data.secret !== SECRET) return json_({ ok: false, error: 'bad secret' });
     const sheet = getSheet_();
+    if (data.action === 'ping') return json_({ ok: true });  // the dashboard's "Test" button
     if (data.action === 'booked') return json_(addBooking_(sheet, data));
     if (data.action === 'cancelled') return json_(cancelBooking_(sheet, data));
     return json_({ ok: false, error: 'unknown action' });

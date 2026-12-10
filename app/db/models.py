@@ -109,3 +109,15 @@ class Appointment(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
+
+
+class IntegrationSetting(Base):
+    """Settings changed from the dashboard (Google Sheet, Google Calendar). A row here wins over
+    the same setting in .env, so staff can connect, change or turn off an integration without a
+    restart. Secrets (tokens) are stored here but never sent back to the browser."""
+
+    __tablename__ = "integration_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
