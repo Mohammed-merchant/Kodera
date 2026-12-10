@@ -54,7 +54,11 @@ if curl -fsS -m 5 "http://127.0.0.1:$GPU_PORT/health" 2>/dev/null | grep -q '"st
   echo "already running"; MS_PID=""
 else
   # BIND_HOST 0.0.0.0 so the Docker containers can reach it; the firewall below keeps it private.
-  ( cd /root && MODEL_SERVER_API_KEY="$KEY" LLM_SIZE=gemma4-12b WHISPER_SIZE=turbo LLM_PARALLEL=4 \
+  # Calls the AI answers at once, from the GPU memory: 16 GB (T4) -> 2, 24 GB (L4) -> 4, 40 GB+ -> 6.
+  VRAM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
+  PAR=2; [ "${VRAM:-0}" -ge 20000 ] && PAR=4; [ "${VRAM:-0}" -ge 40000 ] && PAR=6
+  echo "GPU memory ${VRAM} MiB: $PAR calls at once"
+  ( cd /root && MODEL_SERVER_API_KEY="$KEY" LLM_SIZE=gemma4-12b WHISPER_SIZE=turbo LLM_PARALLEL=$PAR \
       PORT=$GPU_PORT BIND_HOST=0.0.0.0 SKIP_NGROK=1 \
       bash "$APP/model_server/bootstrap_e2e.sh" setup ) > "$LOG/model_server.log" 2>&1 &
   MS_PID=$!
