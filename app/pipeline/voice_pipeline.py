@@ -62,7 +62,11 @@ async def gpu_server_reachable(settings: Settings) -> bool:
     root = settings.llm_base_url.removesuffix("/").removesuffix("/v1")
     try:
         resp = await http_client(settings.llm_base_url).get(f"{root}/health", timeout=4.0)
-        return resp.status_code == 200
+        if resp.status_code == 200:
+            return True
+        # A hosted API (e.g. api.openai.com) has no /health page but answers: that counts.
+        # A dead ngrok tunnel also answers 404, but marks it with an ngrok error code.
+        return resp.status_code < 500 and "ngrok-error-code" not in resp.headers
     except (httpx2.HTTPError, httpx.HTTPError):
         return False
 
