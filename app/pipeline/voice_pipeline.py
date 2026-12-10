@@ -140,6 +140,12 @@ _NAME_RE = re.compile(
 _NOT_NAMES = {"Calling", "Feeling", "Not", "Having", "Doctor", "Dr", "Okay", "Fine", "Sorry"}
 
 
+# Hindi "मेरा नाम X है" and Gujarati "મારું નામ X છે" (speech-to-text also writes नम for नाम).
+_NAME_RE_HI_GU = re.compile(
+    r"(?:मेरा\s+(?:नाम|नम)|મારું\s+નામ)\s+((?:\S+\s+){0,2}?\S+)\s+(?:है|हैं|છે)"
+)
+
+
 def caller_name(texts: list[str]) -> str | None:
     """The newest name the caller gave for themselves, or None."""
     found = None
@@ -148,6 +154,8 @@ def caller_name(texts: list[str]) -> str | None:
             name = match.group(1).strip(" .")
             if name.split()[0].strip(".") not in _NOT_NAMES:
                 found = name
+        for match in _NAME_RE_HI_GU.finditer(text):
+            found = match.group(1).strip(" .,।")
     return found
 
 

@@ -102,6 +102,8 @@ def test_the_callers_name_is_found_in_what_they_said() -> None:
     )
     assert caller_name(["this is Abbas."]) == "Abbas"
     assert caller_name(["I am not feeling well", "I want to see Dr. Robert."]) is None
+    assert caller_name(["क्यों मेरा नम महमंद मर्चंट है और मैं बुखार"]) == "महमंद मर्चंट"
+    assert caller_name(["મારું નામ રાજ પટેલ છે"]) == "રાજ પટેલ"
 
 
 async def test_a_slow_start_plays_one_moment_and_a_known_name_is_passed_on(

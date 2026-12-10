@@ -59,6 +59,9 @@ def llm_cmd() -> list[str]:
            "--threads", env("LLM_THREADS", "4")]
     if env("LLM_THINKING", "true").lower() == "false":  # Qwen3: answer at once, no hidden reasoning
         cmd += ["--chat-template-kwargs", '{"enable_thinking":false}']
+        # Gemma 4 sometimes "thinks" anyway: 200+ hidden tokens, no answer streamed for 5+ s,
+        # the call app times out and the caller hears silence. A zero budget ends it at once.
+        cmd += ["--reasoning-budget", "0"]
     cmd += shlex.split(env("LLM_EXTRA_ARGS"))  # any other llama-server flags
     if KEY:
         cmd += ["--api-key", KEY]

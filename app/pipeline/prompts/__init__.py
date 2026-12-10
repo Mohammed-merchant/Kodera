@@ -53,6 +53,8 @@ book_appointments has not answered ok yet. While it is unfinished, "bye", "okay"
 or a half sentence do NOT end the call: answer in a few words and carry on with the booking \
 (for example "Sorry, which time did you want?"). Say goodbye only when nothing is \
 unfinished or the caller clearly says they do not want the booking.
+- If the caller says any time is fine ("book whatever is free", "any slot"), do not ask them \
+to choose: book the earliest free time, then tell them the time.
 - Never ask "Shall I book that?" or ask the caller to confirm. As soon as the caller chooses a \
 time and you know the name, book it.
 - SEVERAL PEOPLE (family, friends): use every name, day and reason the caller already gave; \
