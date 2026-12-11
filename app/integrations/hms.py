@@ -35,6 +35,10 @@ DOCTORS_TTL_SECONDS = 600
 # The patient list is fetched while the caller is still choosing a time (see
 # HmsBackend.free_slots), so the booking itself skips that slow lookup (about 1 s on Render).
 PATIENTS_TTL_SECONDS = 180
+# Free times are fetched for the coming days when a call starts (see prefetch_hms), so the
+# "which times are free?" answer needs no hospital request (about 0.8 s on Render). Short, so a
+# time taken by someone else is seen soon; the booking itself is always checked by the HMS.
+SLOTS_TTL_SECONDS = 90
 
 
 class HmsError(Exception):
@@ -118,6 +122,7 @@ class HmsClient:
         self._doctors: tuple[float, list[Doctor]] | None = None
         self._patients: tuple[float, list[dict[str, Any]]] | None = None
         self._patients_lock = asyncio.Lock()
+        self._slots: dict[tuple[str, date], tuple[float, list[time]]] = {}
         self._http = httpx.AsyncClient(
             timeout=httpx.Timeout(15.0, connect=10.0),
             limits=httpx.Limits(max_keepalive_connections=10, keepalive_expiry=300),
@@ -185,14 +190,20 @@ class HmsClient:
         self._doctors = (clock.monotonic(), doctors)
         return doctors
 
-    async def free_slots(self, doctor_id: str, day: date) -> list[time]:
+    async def free_slots(self, doctor_id: str, day: date, refresh: bool = False) -> list[time]:
+        """A doctor's free times on a day, cached for SLOTS_TTL_SECONDS."""
+        cached = self._slots.get((doctor_id, day))
+        if cached and not refresh and clock.monotonic() - cached[0] < SLOTS_TTL_SECONDS:
+            return list(cached[1])
         data = await self.request(
             "GET",
             "/appointments/available-slots",
             params={"doctorId": doctor_id, "date": day.isoformat()},
         )
         labels = data.get("availableSlots", []) if isinstance(data, dict) else []
-        return sorted(t for t in (parse_label(str(x)) for x in labels) if t is not None)
+        times = sorted(t for t in (parse_label(str(x)) for x in labels) if t is not None)
+        self._slots[(doctor_id, day)] = (clock.monotonic(), times)
+        return list(times)
 
     def _alias(self, tag: str) -> str:
         """agent@gmail.com -> agent+<tag>@gmail.com (Gmail delivers it to the agent's inbox)."""
@@ -270,9 +281,17 @@ class HmsClient:
             "reason": (reason.strip() or "Consultation")[:300],
             "notes": note[:300],
         }
-        data = await self.request(
-            "POST", "/appointments", json={k: v for k, v in body.items() if v is not None}
-        )
+        key = (doctor.id, day)
+        try:
+            data = await self.request(
+                "POST", "/appointments", json={k: v for k, v in body.items() if v is not None}
+            )
+        except HmsError:
+            self._slots.pop(key, None)  # the cached free times were wrong: ask the HMS next time
+            raise
+        if key in self._slots:  # the booked time is no longer free
+            stamp, times = self._slots[key]
+            self._slots[key] = (stamp, [t for t in times if t != slot])
         appt = data.get("appointment", data) if isinstance(data, dict) else {}
         appt_id = appt.get("_id") or appt.get("id") if isinstance(appt, dict) else None
         if not appt_id:
@@ -281,3 +300,4 @@ class HmsClient:
 
     async def cancel(self, appointment_id: str) -> None:
         await self.request("PUT", f"/appointments/{appointment_id}", json={"status": "CANCELLED"})
+        self._slots.clear()  # a time became free again (we do not know which doctor or day)

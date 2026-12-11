@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.business import appointments as appts
+from app.business import booking_backend
 from app.business.booking_backend import DoctorNeeded, HmsBackend, pick_doctor
 from app.core.config import Settings
 from app.integrations.hms import Doctor, HmsClient, parse_label, slot_label
@@ -182,8 +183,44 @@ async def test_an_expired_login_is_renewed_once(hms: FakeHms, session_factory: F
     be = backend(hms, session_factory)
     await be.free_slots(tomorrow(), lead_minutes=0, doctor="Dr. Chen")
     hms.expire_token_once = True
-    assert await be.free_slots(tomorrow(), lead_minutes=0, doctor="Dr. Chen")
+    later = tomorrow() + timedelta(days=1)  # not cached, so it reaches the HMS
+    assert await be.free_slots(later, lead_minutes=0, doctor="Dr. Chen")
     assert [c[1] for c in hms.calls].count("/auth/login") == 2
+
+
+async def test_free_times_are_cached_and_kept_right(hms: FakeHms, session_factory: Factory) -> None:
+    be = backend(hms, session_factory)
+
+    def slot_requests() -> int:
+        return [c[1] for c in hms.calls].count("/appointments/available-slots")
+
+    await be.free_slots(tomorrow(), lead_minutes=0, doctor="Dr. Chen")
+    free = await be.free_slots(tomorrow(), lead_minutes=0, doctor="Dr. Chen")
+    assert slot_requests() == 1 and len(free) == 3  # the second answer came from the cache
+    slot = datetime.combine(tomorrow(), parse_label("10:00 AM"), tzinfo=SCHED.tz)  # type: ignore[arg-type]
+    assert (await be.book(name="Asha Rao", phone="9876543210", slot=slot, reason="",
+                          call_sid="CA1", doctor="Dr. Chen")).ok  # fmt: skip
+    free = await be.free_slots(tomorrow(), lead_minutes=0, doctor="Dr. Chen")
+    assert [f"{s:%H:%M}" for s in free] == ["17:00", "17:15"] and slot_requests() == 1
+    # Someone else took 5 PM meanwhile: the refused booking drops the stale cache.
+    hms.taken.add(("d1", tomorrow().isoformat(), "05:00 PM"))
+    late = slot.replace(hour=17)
+    assert not (await be.book(name="Ravi Kumar", phone="9000000000", slot=late, reason="",
+                              call_sid="CA2", doctor="Dr. Chen")).ok  # fmt: skip
+    free = await be.free_slots(tomorrow(), lead_minutes=0, doctor="Dr. Chen")
+    assert [f"{s:%H:%M}" for s in free] == ["17:15"] and slot_requests() == 2
+
+
+async def test_a_call_start_prefetches_the_week(hms: FakeHms, monkeypatch: Any) -> None:
+    client = HmsClient(
+        "https://hms.test/api", "ai@clinic", "pw", transport=httpx.MockTransport(hms.handler)
+    )
+    monkeypatch.setattr(booking_backend, "hms_client", lambda s: client)
+    s = SETTINGS.model_copy(update={"booking_backend": "hms", "hms_api_url": "https://hms.test/api",
+                                    "hms_default_doctor": "Dr. Chen"})  # fmt: skip
+    await booking_backend.prefetch_hms(s)
+    assert [c[1] for c in hms.calls].count("/appointments/available-slots") == 7
+    assert ("GET", "/users", None) in hms.calls  # the patient list too
 
 
 async def test_the_tools_ask_which_doctor(hms: FakeHms, session_factory: Factory) -> None:

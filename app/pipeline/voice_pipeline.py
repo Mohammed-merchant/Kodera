@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.business import integrations
 from app.business.appointments import schedule_from_settings
-from app.business.booking_backend import doctor_list
+from app.business.booking_backend import doctor_list, prefetch_hms
 from app.business.call_flush import flush_call
 from app.core import metrics
 from app.core.config import Settings
@@ -430,6 +430,9 @@ async def run_call(
     filler = greeting_audio.filler(language)
     # Google Sheet / Calendar as set in the dashboard right now (no restart needed).
     booking_settings = await integrations.effective_settings(settings, session_factory)
+    # The week's free times and the patient list, loaded while the greeting plays, so the
+    # "which times are free?" answer skips the slow hospital API. Kept until the call ends.
+    _prefetch = asyncio.create_task(prefetch_hms(booking_settings))
     tools = build_tools(
         booking_settings, session_factory, caller_number=caller_number, call_sid=call_sid,
         recorder=recorder,
@@ -458,6 +461,10 @@ async def run_call(
             "turn_detection": "vad",
             # After the caller pauses, how long to wait for them to continue before answering.
             "endpointing": {"mode": "fixed", "min_delay": settings.agent_turn_wait_seconds},
+            # Start the answer (model AND voice) as soon as the caller's words are written down,
+            # during the short wait above; the audio is then ready when the turn is confirmed.
+            # If the caller goes on talking, the early answer is thrown away.
+            "preemptive_generation": {"enabled": True, "preemptive_tts": True},
             # Plain voice-activity interruptions: the "adaptive" mode needs LiveKit Cloud.
             # (Exotel audio cannot be paused, so a false interruption cannot resume either.)
             # min_words 2: a one-word "hello", "okay" or "bye" while the agent is answering does

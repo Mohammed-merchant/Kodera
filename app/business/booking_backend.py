@@ -10,7 +10,7 @@ only matters for HmsBackend; the one-doctor backends ignore it.
 """
 
 import asyncio
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Protocol
 
 import structlog
@@ -329,6 +329,29 @@ async def doctor_list(settings: Settings) -> list[str]:
         log.warning("hms_doctors_unavailable", error=type(exc).__name__)
         return []
     return [d.describe() for d in doctors]
+
+
+PREFETCH_DAYS = 7
+
+
+async def prefetch_hms(settings: Settings) -> None:
+    """At the start of a call, load what the caller will probably ask for: the default doctor's
+    free times for the coming week and the patient list. The answers then come from the cache
+    instead of the slow hospital API. Never fails (it is only a head start)."""
+    if settings.booking_backend != "hms" or not settings.hms_api_url:
+        return
+    client = hms_client(settings)
+    try:
+        doc = pick_doctor(await client.doctors(), "", settings.hms_default_doctor)
+        today = appts.schedule_from_settings(settings).now().date()
+        days = [today + timedelta(days=i) for i in range(PREFETCH_DAYS)]
+        await asyncio.gather(
+            client.patients(),
+            *(client.free_slots(doc.id, d) for d in days),
+            return_exceptions=True,
+        )
+    except Exception as exc:
+        log.warning("hms_prefetch_failed", error=type(exc).__name__)
 
 
 async def keep_hms_warm(settings: Settings, every_seconds: int = 540) -> None:
