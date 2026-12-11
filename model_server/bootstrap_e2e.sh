@@ -174,8 +174,14 @@ step_code() {
   if [ -d "$REPO_DIR/.git" ]; then
     git -C "$REPO_DIR" pull --ff-only -q || warn "could not update the code, using what is there"
   else
-    git clone -q --depth 1 --branch "$BRANCH" --filter=blob:none --sparse "$REPO_URL" "$REPO_DIR"
-    git -C "$REPO_DIR" sparse-checkout set model_server
+    # The folder may already exist (the monitoring log mount creates model_server/logs first),
+    # so clone next to it and merge it in.
+    rm -rf "$REPO_DIR.tmp"
+    git clone -q --depth 1 --branch "$BRANCH" --filter=blob:none --sparse "$REPO_URL" "$REPO_DIR.tmp"
+    git -C "$REPO_DIR.tmp" sparse-checkout set model_server
+    mkdir -p "$REPO_DIR"
+    cp -a "$REPO_DIR.tmp/." "$REPO_DIR/"
+    rm -rf "$REPO_DIR.tmp"
   fi
   [ -f "$MS/run_all.py" ] || die "model_server/run_all.py not found after cloning $REPO_URL ($BRANCH)"
   mkdir -p "$MS/logs" "$MS/models" "$MS/bin"
