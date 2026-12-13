@@ -33,7 +33,7 @@ RN_FRAME = 480  # samples per RNNoise frame (10 ms at 48 kHz)
 # Safety limit: all calls share one process, so if cleaning costs more than this share of the
 # audio's own duration (CPU time / audio time, checked after CHECK_AFTER seconds), the filter
 # turns itself off for that call and the audio passes through as before.
-MAX_LOAD = 0.08
+MAX_LOAD = 0.15  # measured on the L4 server: ~0.07 per call
 CHECK_AFTER = 2.0
 
 _lib: Any = None
