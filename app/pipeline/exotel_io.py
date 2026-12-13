@@ -27,6 +27,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from livekit import rtc
 from livekit.agents.voice import io
 
+from app.pipeline.denoise import Denoiser
 from app.providers import exotel as exotel_provider
 
 log = structlog.get_logger(__name__)
@@ -48,10 +49,11 @@ SendJson = Callable[[dict[str, Any]], Awaitable[None]]
 class ExotelAudioInput(io.AudioInput):
     """Caller audio from Exotel, as LiveKit audio frames."""
 
-    def __init__(self) -> None:
+    def __init__(self, denoiser: Denoiser | None = None) -> None:
         super().__init__(label="ExotelInput")
         self._frames: asyncio.Queue[rtc.AudioFrame | None] = asyncio.Queue()
         self._odd = b""  # half a sample left over from the previous payload
+        self.denoiser = denoiser  # noise suppression, before voice detection and speech-to-text
 
     def push(self, pcm: bytes) -> None:
         data = self._odd + pcm
@@ -59,6 +61,11 @@ class ExotelAudioInput(io.AudioInput):
         self._odd = data[usable:]
         if not usable:
             return
+        if self.denoiser is not None:
+            data = self.denoiser.push(data[:usable])
+            usable = len(data)
+            if not usable:
+                return  # still filling the filter's first 10 ms
         if self._frames.qsize() >= MAX_INPUT_FRAMES:
             with contextlib.suppress(asyncio.QueueEmpty):
                 self._frames.get_nowait()
@@ -72,6 +79,10 @@ class ExotelAudioInput(io.AudioInput):
         )
 
     def close(self) -> None:
+        if self.denoiser is not None:
+            if self.denoiser.load:
+                log.info("noise_suppression_load", load=round(self.denoiser.load, 4))
+            self.denoiser.close()
         self._frames.put_nowait(None)
 
     async def __anext__(self) -> rtc.AudioFrame:
@@ -248,10 +259,10 @@ class ExotelAudioOutput(io.AudioOutput):
 class ExotelSocket:
     """Owns the Exotel WebSocket for the duration of the agent call."""
 
-    def __init__(self, ws: WebSocket, stream_sid: str) -> None:
+    def __init__(self, ws: WebSocket, stream_sid: str, denoiser: Denoiser | None = None) -> None:
         self.ws = ws
         self.stream_sid = stream_sid
-        self.audio_input = ExotelAudioInput()
+        self.audio_input = ExotelAudioInput(denoiser)
         self.audio_output = ExotelAudioOutput(self.send_json, stream_sid)
         self._send_lock = asyncio.Lock()
         self.end_reason = "call ended"

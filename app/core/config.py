@@ -105,6 +105,10 @@ class Settings(BaseSettings):
     # After the caller pauses, how long to wait for them to continue before answering.
     # Speech-to-text takes longer than this anyway, so a small value costs no extra delay.
     agent_turn_wait_seconds: float = 0.25
+    # Noise suppression (RNNoise) on the caller's audio. NOISE_KEEP: share of the original
+    # sound mixed back in (0 = remove all background, 0.15 = about 16 dB quieter).
+    noise_suppression: bool = True
+    noise_keep: float = 0.15
     # Hang up if nobody speaks for this long.
     agent_idle_seconds: int = 45
 

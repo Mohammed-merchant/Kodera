@@ -15,6 +15,10 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
+# Noise suppression (app/pipeline/denoise.py) uses only the compiled RNNoise library in this
+# wheel; --no-deps skips its plotting/audio-file extras (matplotlib etc.), which are not needed.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python /app/.venv/bin/python --no-deps pyrnnoise==0.4.6
 
 # ---- runtime stage: no uv, no build cache, non-root user ----
 FROM python:3.12-slim-bookworm AS runtime

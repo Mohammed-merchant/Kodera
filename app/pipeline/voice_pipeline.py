@@ -418,6 +418,7 @@ async def run_call(
     from livekit.agents import AgentSession, llm
     from livekit.agents.voice import events
 
+    from app.pipeline.denoise import Denoiser
     from app.pipeline.exotel_io import ExotelSocket
     from app.pipeline.services import create_llm, create_stt, create_tts, create_vad
     from app.pipeline.tools import build_tools
@@ -475,7 +476,8 @@ async def run_call(
         # Hang up if nobody speaks for this long (the session marks the caller "away").
         user_away_timeout=float(settings.agent_idle_seconds),
     )
-    phone = ExotelSocket(ws, stream_sid)
+    denoiser = Denoiser(8_000, settings.noise_keep) if settings.noise_suppression else None
+    phone = ExotelSocket(ws, stream_sid, denoiser)
     session.input.audio = phone.audio_input
     session.output.audio = phone.audio_output
 
