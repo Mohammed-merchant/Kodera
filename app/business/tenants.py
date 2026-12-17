@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.logging import get_logger
-from app.db.models import DEFAULT_TENANT_ID, Lead, Tenant, TenantNumber
+from app.db.models import DEFAULT_TENANT_ID, Contact, PhoneNumber, Tenant
 
 log = get_logger(__name__)
 Factory = async_sessionmaker[AsyncSession]
@@ -75,7 +75,9 @@ async def _load(
         return _cache[1], _cache[2], _cache[3]
     async with factory() as session:
         rows = (await session.scalars(select(Tenant))).all()
-        nums = (await session.scalars(select(TenantNumber))).all()
+        nums = (
+            await session.scalars(select(PhoneNumber).where(PhoneNumber.tenant_id.is_not(None)))
+        ).all()
     by_id = {
         t.id: CallTenant(t.id, t.slug, t.name, t.status, dict(t.agent_config or {})) for t in rows
     }
@@ -119,17 +121,17 @@ async def note_caller(
     for _ in range(2):  # a second try if a parallel call created the row a moment ago
         async with factory() as session:
             lead = await session.scalar(
-                select(Lead).where(Lead.tenant_id == tenant_id, Lead.phone == phone)
+                select(Contact).where(Contact.tenant_id == tenant_id, Contact.phone == phone)
             )
             if lead is None:
-                lead = Lead(tenant_id=tenant_id, phone=phone, source="call", call_count=0)
+                lead = Contact(tenant_id=tenant_id, phone=phone, source="call", call_count=0)
                 session.add(lead)
             lead.call_count = (lead.call_count or 0) + 1
             lead.last_call_id = call_id
             lead.last_contact_at = when
             if name and not lead.name:
                 lead.name = name.strip()[:100]
-            if booked and lead.status in ("new", "contacted", "qualified", None):
+            if booked and lead.status in ("new", "contacted", None):
                 lead.status = "converted"
             try:
                 await session.commit()

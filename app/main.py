@@ -9,19 +9,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import PlainTextResponse
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from app import __version__
-from app.api.routes import (
-    auth,
-    calcom_webhook,
-    client,
-    dashboard,
-    exotel,
-    health,
-    platform,
-    webhooks,
-)
+from app.api import v1
+from app.api.routes import calcom_webhook, dashboard, exotel, health, webhooks
 from app.api.ws import exotel_media, media
 from app.core import metrics
 from app.core.config import get_settings
@@ -65,13 +62,26 @@ async def _bootstrap_owner(factory: async_sessionmaker[AsyncSession]) -> None:
     try:
         created = await create_platform_user(
             factory, settings.platform_owner_email,
-            settings.platform_owner_password.get_secret_value(), name="Owner", role="owner",
+            settings.platform_owner_password.get_secret_value(), name="Owner", role="super_admin",
             only_if_none=True,
         )  # fmt: skip
         if created:
             log.info("platform_owner_created")
     except Exception:
         log.exception("platform_owner_bootstrap_failed")
+
+
+async def _check_rls(engine: AsyncEngine) -> None:
+    """Row-level security protects nothing if the app's database role skips it."""
+    from app.db.roles import rls_enforced
+
+    try:
+        enforced = await rls_enforced(engine)
+    except Exception:
+        return  # the database is down; /ready reports that
+    if enforced is False:
+        log.warning("rls_not_enforced", hint="the app connects as a superuser or BYPASSRLS role; "
+                    "run app.cli create-app-role and point DATABASE_URL at it")  # fmt: skip
 
 
 @asynccontextmanager
@@ -83,6 +93,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.redis = Redis.from_url(settings.redis_url)
     log.info("app_started", version=__version__, env=settings.app_env)
     await _bootstrap_owner(app.state.session_factory)
+    await _check_rls(app.state.db_engine)
     warm_up_task = None
     greeting_task = None
     llm_task = None
@@ -115,14 +126,17 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+# The dashboards' API (own docs and error format). It shares the app's state (database, Redis)
+# and dependency overrides (tests).
+api_v1 = v1.build()
+api_v1.state = app.state
+api_v1.dependency_overrides = app.dependency_overrides
+app.mount("/api/v1", api_v1)
 app.include_router(health.router)
 app.include_router(webhooks.router)
 app.include_router(media.router)
 app.include_router(exotel.router)
 app.include_router(dashboard.router)
-app.include_router(auth.router)
-app.include_router(platform.router)
-app.include_router(client.router)
 app.include_router(calcom_webhook.router)
 app.include_router(exotel_media.router)
 

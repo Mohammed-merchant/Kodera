@@ -4,6 +4,7 @@ import os
 # and from loading the voice models.
 os.environ.setdefault("VOICE_AGENT_ENABLED", "false")
 
+
 from collections.abc import AsyncIterator
 
 import pytest_asyncio
@@ -32,3 +33,7 @@ async def engine() -> AsyncIterator[AsyncEngine]:
 @pytest_asyncio.fixture
 async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return create_session_factory(engine)
+
+
+# Fixtures of the /api/v1 tests (web, data, _clean...).
+pytest_plugins = ["tests.api_fixtures"]

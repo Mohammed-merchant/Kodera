@@ -6,6 +6,7 @@ import structlog
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.business import tenants
 from app.db.repositories.calls import TERMINAL_STATUSES, add_event, upsert_call
 from app.events.dedupe import first_time
 from app.events.publisher import publish_event
@@ -54,9 +55,12 @@ async def record_call_started(
     direction: str,
     provider: str = "twilio",
 ) -> bool:
+    # The client is known from the dialled number, so the call row is right from the start.
+    tenant = await tenants.for_call(session_factory, to_number)
     return await _record(
         session_factory,
         redis,
+        tenant_id=tenant.id,
         dedupe_key=f"{provider}:voice:{call_sid}",
         call_sid=call_sid,
         event_type="call.started",

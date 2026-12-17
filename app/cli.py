@@ -1,9 +1,12 @@
 """Small admin commands.
 
 uv run python -m app.cli create-owner you@company.com "Your Name"
-    Creates a super admin (owner) for /console. Asks for the password (not echoed).
+    Creates a super admin for the admin dashboard. Asks for the password (not echoed).
 uv run python -m app.cli reset-password someone@company.com
     Sets a new password for any account and signs it out everywhere.
+uv run python -m app.cli create-app-role app_rw
+    Creates (or updates) the database role the app runs as, so row-level security applies.
+    Runs as MIGRATIONS_DATABASE_URL (the owner). Asks for the role's password.
 """
 
 import asyncio
@@ -13,9 +16,10 @@ import sys
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.auth import end_all_sessions, hash_password, password_problem
+from app.core.passwords import hash_password, password_problem
 from app.db.models import User
 from app.db.session import create_session_factory
+from app.services.auth import revoke_user
 
 
 async def create_platform_user(
@@ -24,7 +28,7 @@ async def create_platform_user(
     password: str,
     *,
     name: str = "",
-    role: str = "owner",
+    role: str = "super_admin",
     only_if_none: bool = False,
 ) -> bool:
     """Returns False when nothing was created (only_if_none and a developer already exists)."""
@@ -59,15 +63,29 @@ def _ask_password() -> str:
 async def _main(argv: list[str]) -> None:
     from app.core.config import get_settings
 
-    if len(argv) < 2 or argv[0] not in ("create-owner", "reset-password"):
+    if len(argv) < 2 or argv[0] not in ("create-owner", "reset-password", "create-app-role"):
         sys.exit(__doc__)
+    if argv[0] == "create-app-role":
+        from app.db.roles import create_runtime_role
+
+        settings = get_settings()
+        owner = create_async_engine(settings.migrations_database_url or settings.database_url)
+        try:
+            await create_runtime_role(owner, argv[1], getpass.getpass("Password for the role: "))
+        finally:
+            await owner.dispose()
+        print(
+            f"Role {argv[1]} ready. Set DATABASE_URL to use it; keep MIGRATIONS_DATABASE_URL "
+            "on the owner."
+        )
+        return
     engine = create_async_engine(get_settings().database_url)
     factory = create_session_factory(engine)
     try:
         if argv[0] == "create-owner":
             name = argv[2] if len(argv) > 2 else ""
             await create_platform_user(factory, argv[1], _ask_password(), name=name)
-            print(f"Owner {argv[1]} created. Sign in at /login.")
+            print(f"Owner {argv[1]} created. Sign in at the dashboard.")
         else:
             async with factory() as session, session.begin():
                 user = await session.scalar(select(User).where(User.email == argv[1].lower()))
@@ -75,7 +93,7 @@ async def _main(argv: list[str]) -> None:
                     sys.exit("No such account.")
                 user.password_hash = hash_password(_ask_password())
                 user_id = user.id
-            await end_all_sessions(factory, user_id)
+            await revoke_user(factory, user_id)
             print("Password changed; the account was signed out everywhere.")
     finally:
         await engine.dispose()

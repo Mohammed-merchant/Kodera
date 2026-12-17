@@ -18,6 +18,8 @@ dependencies = [
     "arq==0.28.0",
     "twilio==9.13.0",
     "livekit-agents[openai,silero]==1.8.12",
+    "pyjwt==2.15.1",
+    "argon2-cffi==25.1.0",
 ]
 
 [dependency-groups]

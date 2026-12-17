@@ -28,6 +28,7 @@ from app.business.booking_backend import greeting_doctors, hms_doctors, prefetch
 from app.business.call_flush import flush_call
 from app.core import metrics
 from app.core.config import Settings
+from app.db.rls import rls_tenant
 from app.pipeline import greeting as greeting_audio
 from app.pipeline.call_recorder import CallRecorder
 from app.pipeline.prompts import build_greeting, build_system_prompt, language_rule
@@ -442,6 +443,7 @@ async def run_call(
     That client's agent settings from the dashboard are laid over .env for this call only."""
     tenant = await tenants.for_call(session_factory, called_number, tenant_hint)
     tenants.current_tenant.set(tenant.id)  # every booking query of this call uses it
+    rls_tenant.set(tenant.id)  # Postgres row-level security for this call (app/db/rls.py)
     settings = agent_config.apply(settings, tenant.agent_config)
     # Checked while the session is being built, so it adds no waiting before the greeting.
     gpu_check = asyncio.create_task(gpu_server_reachable(settings))

@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     public_base_url: str = "http://localhost:8000"
 
     database_url: str = "postgresql+asyncpg://app:app@localhost:5432/app"
+    # Migrations run as the tables' owner; the app as a role row-level security applies to
+    # (app/db/roles.py). Empty = use DATABASE_URL for both (local development).
+    migrations_database_url: str = ""
     redis_url: str = "redis://localhost:6379/0"
 
     # Which carrier is active. Only that carrier's webhook and WebSocket routes answer.
@@ -58,6 +61,14 @@ class Settings(BaseSettings):
     # Super admin console (/console) and client dashboards (/app): one account per person.
     # The first owner is created at startup from these when no developer account exists yet
     # (or run: uv run python -m app.cli create-owner). Clear the password after the first start.
+    # Signs the dashboards' access tokens (JWT). REQUIRED in production: 32+ random characters
+    # (python -c "import secrets; print(secrets.token_urlsafe(48))"). Changing it signs
+    # everyone out. Locally an empty value means a random secret per start.
+    auth_secret: SecretStr = SecretStr("")
+    access_token_minutes: int = 15
+    refresh_token_days: int = 14
+    # Where the dashboards live (links in invitation and password-reset e-mails).
+    dashboard_base_url: str = "http://localhost:3000"
     platform_owner_email: str = ""
     platform_owner_password: SecretStr = SecretStr("")
 

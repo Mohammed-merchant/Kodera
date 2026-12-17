@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.business import tenants
 from app.db.models import DEFAULT_TENANT_ID, TranscriptTurn
 from app.db.repositories.calls import TERMINAL_STATUSES, add_event, upsert_call
+from app.db.rls import rls_tenant
 from app.pipeline.call_recorder import keys
 
 log = structlog.get_logger(__name__)
@@ -68,7 +69,19 @@ def summarise(turns: list[dict[str, Any]], events: list[dict[str, Any]]) -> dict
 async def flush_call(
     redis: Redis, factory: async_sessionmaker[AsyncSession], call_sid: str
 ) -> bool:
-    """Write one recorded call to Postgres and clear it from Redis. Safe to call twice."""
+    """Write one recorded call to Postgres and clear it from Redis. Safe to call twice.
+
+    System work: it runs outside any tenant's row-level-security scope (the call's tenant is
+    written explicitly from the recording), so it also finds a call row the carrier webhook
+    created before the call's tenant was known."""
+    token = rls_tenant.set(None)
+    try:
+        return await _flush(redis, factory, call_sid)
+    finally:
+        rls_tenant.reset(token)
+
+
+async def _flush(redis: Redis, factory: async_sessionmaker[AsyncSession], call_sid: str) -> bool:
     meta_key, turns_key, events_key = keys(call_sid)
     try:
         if not await redis.set(f"{meta_key}:lock", "1", nx=True, ex=LOCK_SECONDS):
@@ -141,9 +154,12 @@ async def _write(
     call.outcome = summary["outcome"]
     call.turn_count = summary["turns"]
     call.avg_response_ms = summary["avg_response_ms"]
+    call.end_reason = (meta.get("reason") or "")[:40] or None
     for t in turns:
+        at = _parse(t.get("at")) or ended
         session.add(
             TranscriptTurn(
+                tenant_id=call.tenant_id,
                 call_id=call.id,
                 role=t["role"],
                 text=t["text"],
@@ -151,7 +167,9 @@ async def _write(
                 stt_ms=t.get("stt_ms"),
                 llm_ms=t.get("llm_ms"),
                 tts_ms=t.get("tts_ms"),
-                created_at=_parse(t.get("at")) or ended,
+                # Offset into the call, to sync with the recording (Phase 5 player).
+                start_ms=max(0, round((at - started).total_seconds() * 1000)),
+                created_at=at,
             )
         )
     await add_event(session, call, "call.summary", summary)

@@ -1,9 +1,8 @@
 # PLAN: Multi-tenant AI Calling Agent Platform
 
-Status: **Phase 1, waiting for approval.** Nothing in this plan is built yet except where
-section 1 says "exists".
-
-Decisions I need from you are collected in [section 13](#13-decisions-needed-before-phase-2).
+Status: **Phase 2 done, waiting for "continue" to start Phase 3.** See the
+[progress log](#14-progress-log) for what each phase delivered and where it differs from this
+plan. Section 13's decisions were answered "use your proposals".
 
 ---
 
@@ -288,10 +287,10 @@ Conventions:
 ### 7.3 Isolation, in two layers
 1. **Service and repository layer**: every query takes a `TenantScope`; repositories cannot be
    called without one.
-2. **Postgres RLS**: policies `USING (tenant_id = current_setting('app.tenant_id')::int)`. The app
-   connects as a non-owner role that RLS applies to. Each request or call transaction runs
-   `SET LOCAL app.tenant_id`. Super admin cross-tenant queries use an explicit
-   `app.bypass_rls` flag, which is audited.
+2. **Postgres RLS**: when `app.tenant_id` is set, a policy limits every tenant-owned table to
+   that tenant (reads and writes). Each `/tenant` request and each live call sets it for its
+   transactions. System work (saving calls, the worker, super admin lists) runs unscoped and
+   sees all rows. The app connects as a non-superuser role (`app_rw`) that RLS applies to.
 3. **Tests**: two tenants with data; every tenant endpoint is called with the other tenant's IDs
    (expect 404) and with a swapped scope (expect nothing returned); plus a raw-SQL RLS test.
 
@@ -530,3 +529,49 @@ Each phase ends with: run, test, fix, a summary to you, then **wait for "continu
 8. **The uncommitted work.** The multi-tenant changes from earlier in this conversation (migration
    0007, `/console` and `/app`) are still uncommitted, alongside your other modified files. May
    I commit them on a branch `platform` as the Phase 2 starting point?
+
+---
+
+## 14. Progress log
+
+### Phase 2: backend foundation (done)
+
+**Delivered**
+- **Migration 0008**: the schema of section 3 and RLS on 13 tables. It upgrades existing data:
+  roles mapped, numbers into the inventory, leads into contacts, each client's agent settings
+  into agent version 1.
+- **Auth**: JWT access token plus rotating refresh tokens with reuse detection, CSRF
+  double-submit, argon2id (old hashes upgraded at sign-in), per-IP and per-account limits,
+  invitations, password reset (e-mails logged until a provider is set).
+- **`/api/v1`**: a mounted app with its own docs (`/api/v1/docs`), one error format and
+  paging/sorting.
+  - auth (8 routes)
+  - admin: clients, view-as-client, numbers, plans, team, audit
+  - tenant: overview, calls, appointments, contacts, members
+- **Seed** (`app.seed`): 1 super admin and 3 demo clients (clinic, real estate, restaurant) with
+  about 1,400 calls, transcripts, summaries, sentiment, costs, appointments and contacts.
+- **Tests**: 317 pass.
+  - new suites: auth, isolation (every tenant route tried with the other tenant's IDs),
+    permissions (every route checked), usage, seed
+  - Postgres RLS tests run against a real Postgres (pgserver locally)
+
+**Different from the plan, and why**
+- **The vanilla `/console` and `/app` pages were removed now** instead of in Phase 7. Keeping them
+  alive through the schema change would have meant rewriting code that is being thrown away. The
+  new dashboards arrive in Phase 3; the old `/dashboard` still works.
+- **No separate `app.bypass_rls` flag**: unscoped work is simply work without a tenant setting
+  (section 7.3).
+- **The app must connect as a non-superuser role.** Postgres superusers skip RLS, and the
+  Postgres image makes `POSTGRES_USER` one. Added: `MIGRATIONS_DATABASE_URL`, the
+  `app.cli create-app-role` command, and a startup warning (`rls_not_enforced`). **Action needed
+  on the server** before Phase 7: see docs/platform.md.
+- **Appointment status**: stored as `booked` (the voice tools and the double-booking guard rely
+  on it); shown as "Confirmed" in the UI.
+
+**Bugs found and fixed by the tests**
+- The first RLS policy cast `''::int`, which would have made every unscoped query fail (call
+  saving, the worker).
+- Failed-login counters and stolen-token revocation were rolled back by the error that reported
+  them.
+- An end-of-call save inside a client's scope could not see the call row the carrier webhook had
+  created. The webhook now resolves the client too, and the save runs unscoped.

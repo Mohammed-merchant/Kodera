@@ -48,7 +48,7 @@ class LatencyObserver(BaseObserver):
 
     def take(self) -> dict[str, int | None]:
         """Timings for the agent turn that just ended (each turn is reported once)."""
-        out = {   
+        out = {
             "response_ms": self._response_ms,
             "stt_ms": self._ttfb.get("stt"),
             "llm_ms": self._ttfb.get("llm"),

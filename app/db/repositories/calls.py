@@ -27,11 +27,14 @@ async def upsert_call(
     to_number: str | None = None,
     status: str | None = None,
     duration_seconds: int | None = None,
+    tenant_id: int | None = None,
 ) -> Call:
     """Create the call, or update it if the carrier id is already stored."""
     call = await get_call(session, provider_call_id)
     if call is None:
         call = Call(provider=provider, provider_call_id=provider_call_id, status="ringing")
+        if tenant_id is not None:
+            call.tenant_id = tenant_id
         try:
             async with session.begin_nested():
                 session.add(call)
@@ -62,7 +65,7 @@ async def upsert_call(
 async def add_event(
     session: AsyncSession, call: Call, event_type: str, data: dict[str, Any] | None = None
 ) -> CallEvent:
-    event = CallEvent(call_id=call.id, type=event_type, data=data or {})
+    event = CallEvent(tenant_id=call.tenant_id, call_id=call.id, type=event_type, data=data or {})
     session.add(event)
     await session.flush()
     return event
