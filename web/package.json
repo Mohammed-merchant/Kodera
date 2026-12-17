@@ -1,0 +1,47 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "gen:api": "node scripts/gen-api.mjs",
+    "typecheck": "tsc --noEmit",
+    "check:contrast": "node scripts/check-contrast.mjs"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.22",
+    "@tanstack/react-query": "^5.108.7",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^1.94.0",
+    "motion": "^15.0.3",
+    "next": "16.5.3",
+    "openapi-fetch": "^0.17.0",
+    "radix-ui": "^1.9.0",
+    "react": "19.3.1",
+    "react-day-picker": "^10.0.3",
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.93.0",
+    "recharts": "^3.11.3",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "openapi-typescript": "^7.13.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}

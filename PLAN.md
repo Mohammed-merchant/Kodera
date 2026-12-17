@@ -1,6 +1,6 @@
 # PLAN: Multi-tenant AI Calling Agent Platform
 
-Status: **Phase 2 done, waiting for "continue" to start Phase 3.** See the
+Status: **Phase 3 done, waiting for "continue" to start Phase 4.** See the
 [progress log](#14-progress-log) for what each phase delivered and where it differs from this
 plan. Section 13's decisions were answered "use your proposals".
 
@@ -457,7 +457,7 @@ Charts and the calendar are lazy-loaded.
 
 - 1 super admin.
 - 3 tenants:
-  - **City Care Clinic** (clinic, Hindi / English, booking on)
+  - **Sunrise Family Clinic** (clinic, Hindi / English, booking on)
   - **Skyline Realty** (real estate, site-visit booking plus lead capture)
   - **Spice Route Kitchen** (restaurant, table reservations plus take-a-message)
 - Each tenant gets:
@@ -575,3 +575,58 @@ Each phase ends with: run, test, fix, a summary to you, then **wait for "continu
   them.
 - An end-of-call save inside a client's scope could not see the call row the carrier webhook had
   created. The webhook now resolves the client too, and the save runs unscoped.
+
+### Phase 3: design system and app shells (done)
+
+**Delivered**
+- **`web/`**: Next.js 16 (App Router, TypeScript), Tailwind 4, Radix primitives, Motion,
+  TanStack Query, Zod with react-hook-form, Recharts, cmdk, sonner.
+- **Typed API client**: types generated from the backend's OpenAPI (`npm run gen:api`). It adds
+  the CSRF header, refreshes the session once on expiry (shared by every request waiting), and
+  sends the user to sign in when the session is gone.
+- **Design tokens** (section 9) as CSS variables, light and dark. The default Tailwind palette is
+  off. Contrast is checked by a script: all 46 text pairs reach 4.5:1. The light accent and
+  warning colours were darkened slightly to pass.
+- **Components**: Button / IconButton, Field / Input / Textarea / PasswordInput, Select,
+  Checkbox, Switch, StatusPill / StatusBadge, LivePulse, AgentStatusBadge, Tabs (sliding
+  underline), Dialog, Sheet, confirm(), Tooltip, Menu, Toast, DataTable (sticky header,
+  keyboard rows), Skeleton, EmptyState, ErrorState, PageHeader, Panel, KeyValue, StatCard
+  (count-up), Timeline, Waveform (driven by real levels), Calendar, TrendChart and BarsChart
+  (with a hidden data table for screen readers).
+- **Shells**:
+  - both dashboards share the shell: sidebar with a sliding active indicator, collapse to
+    icons, mobile drawer
+  - top bar: search, account menu (theme, change password, sign out)
+  - command palette (Ctrl/Cmd+K): pages, live search of clients (admin) or calls and contacts
+    (client), "view as client", actions
+  - impersonation banner with "Stop viewing"; the agent's "On air / Paused" badge
+- **Sign-in pages**: login, forgot password, reset password, accept invitation. All work against
+  the real API.
+- **Route guard** (`proxy.ts`) and a session gate per dashboard that keeps people in their own
+  dashboard.
+- **Design-system gallery**: `/admin/design-system`.
+- **Production packaging**:
+  - `web/Dockerfile` (standalone Next.js server)
+  - `web` service in docker-compose (192 MB limit)
+  - Caddy routes only the dashboard paths to Next.js
+- **Pages of later phases**: an honest "Built in Phase N" panel listing what each will contain,
+  with no fake data.
+
+**Verified**
+- Playwright run (light, dark, 1440 px and 390 px): sign in as super admin and as a client
+  owner; gallery; side panel; command palette search; view as client and stop; sidebar
+  collapse; mobile drawer. No console errors from the app.
+- Production build passes, and the standalone server serves pages, assets, security headers and
+  sign-in through `/api/v1`.
+- Docker image build not run (no Docker on the development PC).
+
+**Different from the plan, and why**
+- **The appointments calendar** stays a Phase 5 component. The Calendar here is the date picker.
+- **Recharts' own animation is off**: its clip-rect reveal never advanced. The charts draw in
+  with our own transform-only cover instead.
+- **The demo clinic is now "Sunrise Family Clinic"** (`owner@sunrise-clinic.example`): its old
+  name clashed with tenant 1's default name.
+- **Small backend changes**: `/auth/me` includes the tenant's timezone and agent status; signing
+  out also clears the `kd_csrf` cookie, which the route guard uses as its "has a session" hint.
+- **Server memory**: the dashboards add up to 192 MB on the 2 GB server. Total limits are now
+  about 1.4 GB; watch memory after the first deploy.

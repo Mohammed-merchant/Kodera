@@ -23,6 +23,14 @@ services:
         limits:
           memory: 640M
 
+  web:
+    restart: unless-stopped
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 192M
+
   worker:
     restart: unless-stopped
     logging: *default-logging

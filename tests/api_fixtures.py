@@ -179,10 +179,12 @@ async def send(web: httpx.AsyncClient, method: str, url: str, **kw: Any) -> http
     return await web.request(method, url, headers=csrf(web), **kw)
 
 
-async def refresh_with(web: httpx.AsyncClient, token: str | None) -> httpx.Response:
+async def refresh_with(
+    web: httpx.AsyncClient, token: str | None, csrf_value: str | None = None
+) -> httpx.Response:
     """POST /auth/refresh carrying exactly this refresh token (as a browser holding a copy of it
     would), from a separate client so the main cookie jar is not mixed in."""
-    value = web.cookies.get("kd_csrf") or ""
+    value = csrf_value or web.cookies.get("kd_csrf") or ""
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",

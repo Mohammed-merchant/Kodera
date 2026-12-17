@@ -50,6 +50,8 @@ class TenantBrief(Model):
     name: str
     industry: str
     status: str
+    timezone: str
+    agent_status: str
 
 
 class MeOut(Model):

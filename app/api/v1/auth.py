@@ -98,6 +98,9 @@ def set_session_cookies(
 def clear_session_cookies(response: Response) -> None:
     response.delete_cookie(ACCESS_COOKIE, path="/")
     response.delete_cookie(REFRESH_COOKIE, path="/api/v1/auth")
+    # The dashboard's route guard reads kd_csrf as "this browser has a session" (the refresh
+    # cookie is only sent to /api/v1/auth), so it goes too.
+    response.delete_cookie(CSRF_COOKIE, path="/")
 
 
 def _raise(exc: auth_service.AuthError) -> ApiError:

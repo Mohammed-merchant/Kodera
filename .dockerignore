@@ -13,3 +13,4 @@ scripts
 model_server
 *.pem
 *.key
+web

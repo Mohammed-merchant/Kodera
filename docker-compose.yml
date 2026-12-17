@@ -32,6 +32,20 @@ services:
       start_period: 20s
       retries: 3
 
+  web:
+    # The dashboards (Next.js). Caddy routes the dashboard pages here; /api stays on app.
+    build:
+      context: ./web
+    restart: unless-stopped
+    depends_on:
+      - app
+    expose:
+      - "3000"
+    deploy:
+      resources:
+        limits:
+          memory: 192M
+
   worker:
     build:
       context: .

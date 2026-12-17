@@ -108,7 +108,7 @@ uv run uvicorn app.main:app --reload
 
 The seed creates:
 - `admin@kodera.dev` (super admin)
-- City Care Clinic (clinic), Skyline Realty (real estate) and Spice Route Kitchen (restaurant),
+- Sunrise Family Clinic (clinic), Skyline Realty (real estate) and Spice Route Kitchen (restaurant),
   each with `owner@`, `manager@` and `viewer@<slug>.example` and about 60 days of calls
 
 Tests: `uv run pytest`. The Postgres row-level-security tests run when `TEST_POSTGRES_URL`

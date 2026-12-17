@@ -108,8 +108,10 @@ async def test_two_tabs_refreshing_at_once_is_not_theft(web: httpx.AsyncClient) 
 async def test_logout_revokes(web: httpx.AsyncClient) -> None:
     await login(web, "viewer@a.dev")
     token = web.cookies.get("kd_refresh", path="/api/v1/auth")
+    old_csrf = web.cookies.get("kd_csrf")
     assert (await send(web, "POST", "/api/v1/auth/logout")).status_code == 200
-    assert (await refresh_with(web, token)).status_code == 401
+    assert web.cookies.get("kd_csrf") is None  # the dashboard's "has a session" hint is gone
+    assert (await refresh_with(web, token, old_csrf)).status_code == 401
 
 
 async def test_disabled_user_is_out_at_once(

@@ -1,0 +1,215 @@
+@import "tailwindcss";
+
+/* Kodera design tokens (PLAN.md section 9). Identity: "on air". Warm paper and deep ink,
+   one signal-vermilion accent (primary action, live pulse, active navigation), 1px borders
+   instead of shadows, a 4px grid. Status colours are deliberately not the accent, so an error
+   never reads as "live". Every colour used in the app comes from here: the default Tailwind
+   palette is switched off below. */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-2: #fbfaf7;
+  --sunken: #efece5;
+  --border: #e4e0d6;
+  --border-strong: #cdc7ba;
+  --ink: #16171a;
+  --ink-2: #4a4c52;
+  --ink-3: #6b6d73;
+  --accent: #d0401b;
+  --accent-hover: #bf3a17;
+  --accent-soft: #fbe6df;
+  --accent-ink: #ffffff;
+  --accent-text: #b63a17;
+  --ok: #1f7a52;
+  --ok-soft: #e1f1e8;
+  --warn: #935d00;
+  --warn-soft: #f8ecd6;
+  --err: #b4234c;
+  --err-soft: #f8e1e7;
+  --info: #2b5f9e;
+  --info-soft: #e2ebf6;
+  --ring: #2b5f9e;
+  --chart-1: #16171a;
+  --chart-2: #d0401b;
+  --chart-3: #2b5f9e;
+  --chart-grid: #e9e5dc;
+  --overlay: rgb(22 23 26 / 0.42);
+  --shadow-float: 0 1px 2px rgb(22 23 26 / 0.06), 0 12px 32px -12px rgb(22 23 26 / 0.22);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0e0f11;
+  --surface: #15171a;
+  --surface-2: #1b1e22;
+  --sunken: #111215;
+  --border: #272a30;
+  --border-strong: #3a3e46;
+  --ink: #edebe6;
+  --ink-2: #b5b6ba;
+  --ink-3: #8f9096;
+  --accent: #f0603a;
+  --accent-hover: #f37a59;
+  --accent-soft: #3a1c13;
+  --accent-ink: #0e0f11;
+  --accent-text: #f58463;
+  --ok: #4cc38a;
+  --ok-soft: #12291f;
+  --warn: #e2a740;
+  --warn-soft: #2e2310;
+  --err: #f07393;
+  --err-soft: #34141d;
+  --info: #7fa9de;
+  --info-soft: #152338;
+  --ring: #7fa9de;
+  --chart-1: #edebe6;
+  --chart-2: #f0603a;
+  --chart-3: #7fa9de;
+  --chart-grid: #22252a;
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.04), 0 16px 40px -12px rgb(0 0 0 / 0.7);
+  color-scheme: dark;
+}
+
+@theme inline {
+  /* No default palette: only the tokens below exist as colour utilities. */
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-sunken: var(--sunken);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-err: var(--err);
+  --color-err-soft: var(--err-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-grid: var(--chart-grid);
+  --color-overlay: var(--overlay);
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Code", monospace;
+  --font-display: var(--font-instrument-serif), Georgia, serif;
+
+  /* Type scale: 12 / 13 / 14 / 16 / 20 / 28 / 40 */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-md: 16px;
+  --text-md--line-height: 24px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 28px;
+  --text-xl--line-height: 34px;
+  --text-2xl: 40px;
+  --text-2xl--line-height: 44px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --shadow-float: var(--shadow-float);
+
+  /* Motion: micro 140ms, UI 220ms, layout 320ms. Only transform and opacity animate. */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-pulse-ring: pulse-ring 1.8s var(--ease-out) infinite;
+
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes pulse-ring {
+    0% {
+      transform: scale(1);
+      opacity: 0.55;
+    }
+    80%,
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--bg);
+    font-feature-settings: "ss01", "cv11";
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

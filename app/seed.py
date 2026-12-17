@@ -109,10 +109,11 @@ class Demo:
     volume: int  # calls over 60 days
 
 
+OLD_DEMO_SLUGS = ("citycare-clinic",)  # renamed demos, removed when the seed runs again
 DEMOS = (
     Demo(
-        "citycare-clinic",
-        "City Care Clinic",
+        "sunrise-clinic",
+        "Sunrise Family Clinic",
         "clinic",
         "growth",
         "+918041237702",
@@ -163,7 +164,7 @@ def scenario(
             ]
         )
         kind = rnd.choices(["book", "info", "cancel", "silent"], [52, 30, 8, 10])[0]
-        hello = f"Namaste, City Care Clinic, this is {demo.agent}. How can I help you?"
+        hello = f"Namaste, {demo.name}, this is {demo.agent}. How can I help you?"
         if kind == "book":
             day, time = (
                 rnd.choice(["tomorrow", "Thursday", "Saturday"]),
@@ -430,9 +431,8 @@ async def seed(factory: Factory, password: str, rnd: random.Random) -> list[tupl
                 None,
             )
         logins.append(("Super admin", "admin@kodera.dev", "/admin"))
-        for old in (
-            await session.scalars(select(Tenant).where(Tenant.slug.in_([d.slug for d in DEMOS])))
-        ).all():
+        slugs = [d.slug for d in DEMOS] + list(OLD_DEMO_SLUGS)
+        for old in (await session.scalars(select(Tenant).where(Tenant.slug.in_(slugs)))).all():
             await clear_demo(session, old.id)
 
     now = datetime.now(UTC)
