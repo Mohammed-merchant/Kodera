@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.business.tenants import current_tenant
 from app.core.config import Settings
 from app.db.models import Appointment
 
@@ -166,6 +167,7 @@ def as_aware(dt: datetime) -> datetime:
 async def _booked_between(session: AsyncSession, start: datetime, end: datetime) -> set[datetime]:
     rows = await session.scalars(
         select(Appointment.slot_start).where(
+            Appointment.tenant_id == current_tenant.get(),
             Appointment.status == "booked",
             Appointment.slot_start >= start,
             Appointment.slot_start < end,
@@ -215,6 +217,7 @@ async def book(
     async with factory() as session:
         session.add(
             Appointment(
+                tenant_id=current_tenant.get(),
                 patient_name=name.strip()[:100],
                 phone=phone,
                 reason=reason.strip()[:300] or None,
@@ -237,6 +240,7 @@ async def upcoming(
         rows = await session.scalars(
             select(Appointment)
             .where(
+                Appointment.tenant_id == current_tenant.get(),
                 Appointment.phone == phone,
                 Appointment.status == "booked",
                 Appointment.slot_start >= datetime.now(UTC),

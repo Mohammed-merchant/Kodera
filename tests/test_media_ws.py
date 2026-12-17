@@ -1,8 +1,8 @@
 import base64
+import json
 from collections.abc import Iterator
 from typing import Any
 
-import orjson
 import pytest
 from pydantic import SecretStr
 from starlette.testclient import TestClient
@@ -21,7 +21,7 @@ STOP = '{"event": "stop"}'
 
 def start_msg(call_sid: str = SID, token: str | None = None) -> str:
     token = stream_token(call_sid, TOKEN) if token is None else token
-    return orjson.dumps(
+    return json.dumps(
         {
             "event": "start",
             "start": {
@@ -30,11 +30,11 @@ def start_msg(call_sid: str = SID, token: str | None = None) -> str:
                 "customParameters": {"token": token},
             },
         }
-    ).decode()
+    )
 
 
 def media_msg(track: str = "inbound") -> str:
-    return orjson.dumps({"event": "media", "media": {"track": track, "payload": PAYLOAD}}).decode()
+    return json.dumps({"event": "media", "media": {"track": track, "payload": PAYLOAD}})
 
 
 def _settings() -> Settings:
@@ -76,7 +76,7 @@ def test_audio_is_echoed_back_after_valid_start(client: TestClient) -> None:
         ws.send_text('{"event": "connected", "protocol": "Call"}')
         ws.send_text(start_msg())
         ws.send_text(media_msg())
-        echoed = orjson.loads(ws.receive_text())
+        echoed = json.loads(ws.receive_text())
         assert echoed == {"event": "media", "streamSid": "MZ123", "media": {"payload": PAYLOAD}}
         ws.send_text(STOP)
 
@@ -86,7 +86,7 @@ def test_outbound_track_is_not_echoed(client: TestClient) -> None:
         ws.send_text(start_msg())
         ws.send_text(media_msg(track="outbound"))
         ws.send_text(media_msg())
-        echoed = orjson.loads(ws.receive_text())  # the first reply is for the inbound frame
+        echoed = json.loads(ws.receive_text())  # the first reply is for the inbound frame
         assert echoed["event"] == "media"
         ws.send_text(STOP)
 

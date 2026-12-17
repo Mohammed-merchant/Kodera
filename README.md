@@ -1,6 +1,6 @@
 # AI Calling Agent
 
-A self-hosted AI voice agent for US phone calls. Python 3.12 + FastAPI, Telnyx media streams,
+A self-hosted AI voice agent for phone calls. Python 3.12 + FastAPI, Exotel media streams,
 and a LiveKit Agents voice pipeline. The STT, LLM and TTS models run on a separate GPU server
 (see [model_server/README.md](model_server/README.md)).
 
@@ -17,7 +17,7 @@ app/
   db/          async SQLAlchemy session, models, migrations
   events/      after-call events on Redis Streams
   pipeline/    LiveKit Agents voice loop (VAD -> STT -> LLM -> TTS)
-  providers/   carrier adapters (Telnyx, Twilio later)
+  providers/   carrier adapters (Exotel, Twilio)
   workers/     ARQ background jobs
 docker/        Dockerfile and Caddyfile
 docs/          architecture notes
@@ -121,7 +121,7 @@ uv run pre-commit install
    ```
 
    Set `DOMAIN` to your real domain, set `PUBLIC_BASE_URL=https://<your domain>`, set strong
-   values for `POSTGRES_PASSWORD` (also inside `DATABASE_URL`) and `GATEWAY_API_KEY`, and set
+   values for `POSTGRES_PASSWORD` (also inside `DATABASE_URL`) and `DASHBOARD_PASSWORD`, and set
    `APP_ENV=production`.
 5. Start everything:
 

@@ -1,8 +1,8 @@
 """Event publisher: after-call events go to a Redis Stream."""
 
+import json
 from typing import Any
 
-import orjson
 from redis.asyncio import Redis
 
 STREAM = "events:calls"
@@ -16,7 +16,7 @@ async def publish_event(
     fields: dict[Any, Any] = {
         "type": event_type,
         "call_sid": call_sid,
-        "payload": orjson.dumps(payload or {}).decode(),
+        "payload": json.dumps(payload or {}, separators=(",", ":")),
     }
     entry_id: bytes | str = await redis.xadd(
         STREAM, fields, maxlen=STREAM_MAX_LEN, approximate=True

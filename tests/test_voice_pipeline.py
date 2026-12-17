@@ -113,3 +113,32 @@ def test_greetings_and_language_rules_follow_the_menu() -> None:
     assert greeting.filler("hi") != greeting.filler("gu") != greeting.filler(None)
     prompt = build_system_prompt(s, schedule_from_settings(s).now())
     assert "English only" not in prompt  # the old rule that contradicted Hindi/Gujarati
+
+
+def test_the_greeting_names_the_doctors() -> None:
+    s = Settings(_env_file=None, clinic_name="Test Clinic")
+    doctors = [("Dr. Emily Watson", "Neurology"), ("Dr. Priya Nair", "Pediatrics")]
+    en = build_greeting(s, None, doctors)
+    assert "Test Clinic" in en
+    assert "Dr. Emily Watson for Neurology and Dr. Priya Nair for Pediatrics" in en
+    assert en.endswith("Which doctor would you like to see?")
+    hi, gu = build_greeting(s, "hi", doctors), build_greeting(s, "gu", doctors)
+    assert "Dr. Emily Watson (Neurology), Dr. Priya Nair (Pediatrics)" in hi and "डॉक्टर" in hi
+    assert "Dr. Priya Nair (Pediatrics)" in gu and "ડૉક્ટર" in gu
+    assert "for Neurology" in build_greeting(s, None, doctors[:1])
+    assert build_greeting(s, None, []) == build_greeting(s)  # no list: the usual greeting
+
+
+def test_the_doctors_are_named_when_booking_not_in_the_greeting() -> None:
+    from datetime import datetime
+
+    from app.business.booking_backend import greeting_doctors
+    from app.integrations.hms import Doctor
+
+    doc = Doctor("1", "Dr. Emily Watson", "Neurology", "", "", None)
+    s = Settings(_env_file=None, clinic_name="Test Clinic")
+    assert greeting_doctors(s, [doc]) == []  # default: the greeting stays short
+    on = Settings(_env_file=None, clinic_name="Test Clinic", agent_greeting_names_doctors=True)
+    assert greeting_doctors(on, [doc]) == [("Dr. Emily Watson", "Neurology")]
+    prompt = build_system_prompt(s, datetime(2026, 12, 15, 10, 0), [doc.describe()])
+    assert "WHICH DOCTOR" in prompt and "ALL the doctors" in prompt

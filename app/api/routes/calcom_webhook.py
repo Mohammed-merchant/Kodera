@@ -6,9 +6,9 @@ triggers BOOKING_CREATED, BOOKING_RESCHEDULED, BOOKING_CANCELLED, and the same s
 CAL_WEBHOOK_SECRET. Without that secret set, this endpoint refuses everything.
 """
 
+import json
 from typing import Annotated
 
-import orjson
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -35,10 +35,10 @@ async def calcom_webhook(
         log.warning("calcom_webhook_bad_signature")
         raise HTTPException(status_code=403, detail="Forbidden")
     try:
-        event = orjson.loads(body)
+        event = json.loads(body)
         if not isinstance(event, dict):
             raise ValueError
-    except (orjson.JSONDecodeError, ValueError) as exc:
+    except (json.JSONDecodeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail="Invalid JSON") from exc
     result = await handle_event(request.app.state.session_factory, event)
     log.info("calcom_webhook", trigger=event.get("triggerEvent"), result=result)

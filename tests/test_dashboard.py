@@ -76,7 +76,8 @@ async def test_page_is_public_but_carries_no_data_and_is_locked_down(
     assert r.status_code == 200 and "<title>Clinic Console</title>" in r.text
     assert r.headers["cache-control"] == "no-store"
     assert "noindex" in r.headers["x-robots-tag"]
-    assert "default-src 'none'" in r.headers["content-security-policy"]
+    csp = r.headers["content-security-policy"]
+    assert "default-src 'none'" in csp and "frame-ancestors 'none'" in csp  # no framing
 
 
 async def test_wrong_password_then_rate_limit(client: httpx.AsyncClient) -> None:

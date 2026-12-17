@@ -16,6 +16,7 @@ from app.core.config import Settings, get_settings
 COOKIE_NAME = "kodera_dashboard"
 MAX_FAILURES = 5
 FAILURE_WINDOW_SECONDS = 15 * 60
+MAX_TRACKED_IPS = 10_000
 
 
 def _key(settings: Settings) -> bytes:
@@ -59,7 +60,15 @@ class LoginLimiter:
         return len(self._recent(ip, now or time.time())) >= MAX_FAILURES
 
     def record_failure(self, ip: str, now: float | None = None) -> None:
-        self._recent(ip, now or time.time()).append(now or time.time())
+        now = now or time.time()
+        if len(self._failures) > MAX_TRACKED_IPS:  # many IPs: forget the ones with no recent try
+            stale = [
+                ip for ip, times in self._failures.items()
+                if not times or now - times[-1] >= FAILURE_WINDOW_SECONDS
+            ]  # fmt: skip
+            for old in stale:
+                del self._failures[old]
+        self._recent(ip, now).append(now)
 
     def clear(self, ip: str) -> None:
         self._failures.pop(ip, None)

@@ -31,10 +31,20 @@ log = structlog.get_logger(__name__)
 RN_RATE = 48_000
 RN_FRAME = 480  # samples per RNNoise frame (10 ms at 48 kHz)
 # Safety limit: all calls share one process, so if cleaning costs more than this share of the
-# audio's own duration (CPU time / audio time, checked after CHECK_AFTER seconds), the filter
-# turns itself off for that call and the audio passes through as before.
-MAX_LOAD = 0.15  # measured on the L4 server: ~0.07 per call
-CHECK_AFTER = 2.0
+# audio's own duration (CPU time / audio time) the filter turns itself off for that call and the
+# audio passes through as before. The cost is judged per WINDOW seconds of audio and only a run
+# of OVER_WINDOWS slow windows switches it off: the first seconds of a call (connecting, the
+# greeting, voice detection starting) make every thread slower for a moment, and one early
+# sample of that switched the filter off on every call on the new server. It counts the CPU time
+# of the calling thread, not wall time, so waiting for other threads (GIL) is not counted either.
+# The cost per call depends on how busy the server is: audio arrives every 20 ms and on a quiet
+# VM the CPU idles in between, so each 10 ms frame starts with cold caches. Measured on the L4
+# server (CPU per second of audio): 1 call 0.27-0.35, 4 calls 0.16 each, 10 calls 0.08 each,
+# no pauses 0.07. A limit of 0.15 switched it off on every single call while the server was
+# idle; 0.5 still catches a broken or runaway filter.
+MAX_LOAD = 0.5
+WINDOW = 4.0
+OVER_WINDOWS = 2
 
 _lib: Any = None
 _lib_tried = False
@@ -86,6 +96,10 @@ class Denoiser:
         self._frame = (ctypes.c_float * RN_FRAME)()
         self._cpu = 0.0  # seconds spent cleaning
         self._audio = 0.0  # seconds of audio cleaned
+        self._win_cpu = 0.0  # the same two for the current window
+        self._win_audio = 0.0
+        self._slow = 0  # slow windows in a row
+        self.peak = 0.0  # highest window load seen
 
     @property
     def active(self) -> bool:
@@ -94,18 +108,26 @@ class Denoiser:
     def push(self, pcm: bytes) -> bytes:
         if self._state is None or not pcm:
             return pcm
-        started = time.perf_counter()
+        started = time.thread_time()
         try:
             out = self._clean(pcm)
         except Exception as exc:  # never lose the caller's audio over this
             log.warning("noise_suppression_failed", error=type(exc).__name__)
             self.close()
             return pcm
-        self._cpu += time.perf_counter() - started
-        self._audio += len(pcm) / 2 / self.rate
-        if self._audio >= CHECK_AFTER and self._cpu > self._audio * MAX_LOAD:
-            log.warning("noise_suppression_too_slow", load=round(self._cpu / self._audio, 3))
-            self.close()  # from the next chunk on, the audio passes through unchanged
+        cpu, audio = time.thread_time() - started, len(pcm) / 2 / self.rate
+        self._cpu += cpu
+        self._audio += audio
+        self._win_cpu += cpu
+        self._win_audio += audio
+        if self._win_audio >= WINDOW:
+            load = self._win_cpu / self._win_audio
+            self.peak = max(self.peak, load)
+            self._slow = self._slow + 1 if load > MAX_LOAD else 0
+            self._win_cpu = self._win_audio = 0.0
+            if self._slow >= OVER_WINDOWS:
+                log.warning("noise_suppression_too_slow", load=round(load, 3))
+                self.close()  # from the next chunk on, the audio passes through unchanged
         return out
 
     @property

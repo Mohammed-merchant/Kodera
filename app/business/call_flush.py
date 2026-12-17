@@ -16,7 +16,8 @@ from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.models import TranscriptTurn
+from app.business import tenants
+from app.db.models import DEFAULT_TENANT_ID, TranscriptTurn
 from app.db.repositories.calls import TERMINAL_STATUSES, add_event, upsert_call
 from app.pipeline.call_recorder import keys
 
@@ -87,8 +88,18 @@ async def flush_call(
         ended = _parse(meta.get("ended_at")) or now
 
         async with factory() as session:
-            await _write(session, call_sid, meta, turns, summary, started, ended)
+            call_id = await _write(session, call_sid, meta, turns, summary, started, ended)
             await session.commit()
+        if call_id is not None:  # first save of this call: the caller becomes a lead
+            names = [str(e.get("patient") or "") for e in events if e.get("kind") == "booking"]
+            try:
+                await tenants.note_caller(
+                    factory, _tenant(meta), phone=meta.get("caller") or "", call_id=call_id,
+                    name=next((n for n in names if n), ""),
+                    booked=summary["outcome"] == "booked", at=started,
+                )  # fmt: skip
+            except Exception:  # a lead is a nice-to-have: never keep the call in Redis for it
+                log.exception("lead_save_failed", call_sid=call_sid)
         await redis.delete(meta_key, turns_key, events_key)
         log.info("call_saved", call_sid=call_sid, **summary)
         return True
@@ -108,7 +119,8 @@ async def _write(
     summary: dict[str, Any],
     started: datetime,
     ended: datetime,
-) -> None:
+) -> int | None:
+    """Returns the call's id, or None when it was already saved before."""
     call = await upsert_call(
         session,
         call_sid,
@@ -119,7 +131,8 @@ async def _write(
         select(func.count()).select_from(TranscriptTurn).where(TranscriptTurn.call_id == call.id)
     )
     if already:  # saved before: do not duplicate the transcript
-        return
+        return None
+    call.tenant_id = _tenant(meta)
     if call.status not in TERMINAL_STATUSES:
         call.status = "completed"
         call.ended_at = ended
@@ -142,6 +155,12 @@ async def _write(
             )
         )
     await add_event(session, call, "call.summary", summary)
+    return call.id
+
+
+def _tenant(meta: dict[str, str]) -> int:
+    raw = meta.get("tenant_id") or ""
+    return int(raw) if raw.isdigit() else DEFAULT_TENANT_ID
 
 
 async def flush_orphans(redis: Redis, factory: async_sessionmaker[AsyncSession]) -> int:

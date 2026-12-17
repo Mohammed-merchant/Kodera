@@ -1,10 +1,10 @@
 """Event consumer: read the call-event stream and hand each event to a handler."""
 
 import asyncio
+import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import orjson
 import structlog
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
@@ -27,7 +27,7 @@ def parse_entry(fields: dict[Any, Any]) -> dict[str, Any]:
     return {
         "type": raw.get("type", ""),
         "call_sid": raw.get("call_sid", ""),
-        "payload": orjson.loads(raw.get("payload", "{}")),
+        "payload": json.loads(raw.get("payload", "{}")),
     }
 
 

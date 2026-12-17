@@ -1,5 +1,6 @@
 """System prompt and greeting for the clinic's phone receptionist."""
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from app.business.appointments import describe_hours, schedule_from_settings
@@ -123,9 +124,15 @@ def _doctor_section(doctors: list[str] | None) -> str:
     return (
         "- Doctors (book only with these; each fee is the doctor's own consultation fee):\n"
         f"{lines}\n"
-        "- Pass the doctor to check_available_slots and book_appointment(s) (doctor=name). If "
-        "the caller has not said which doctor, suggest one from what they need (heart: "
-        "Cardiology, children: Pediatrics...) or ask. Never invent a doctor.\n"
+        "- Pass the doctor to check_available_slots and book_appointment(s) (doctor=name). "
+        "Never invent a doctor.\n"
+        "- WHICH DOCTOR: as soon as the caller wants an appointment and has not named a doctor "
+        "or specialty, tell them ALL the doctors above in one sentence, each with their "
+        "specialty, and ask which doctor they would like. Example: \"We have Dr. A for "
+        "Neurology, Dr. B for Pediatrics and Dr. C for Cardiology. Which doctor would you like "
+        "to see?\" If they already said what is wrong (fever, knee pain, a child...), add which "
+        "doctor fits it. If they already named a doctor or specialty, do not list the doctors: "
+        "go on with that one.\n"
     )
 
 
@@ -156,12 +163,41 @@ GREETINGS = {
     "hi": "नमस्ते, {clinic} में फ़ोन करने के लिए धन्यवाद। मैं आपकी क्या मदद कर सकती हूँ?",
     "gu": "નમસ્તે, {clinic} માં ફોન કરવા બદલ આભાર. હું આપની શું મદદ કરી શકું?",
 }
+# The same, naming the doctors (several-doctor hospital), so the caller can pick one at once.
+DOCTOR_GREETINGS = {
+    "hi": "नमस्ते, {clinic} में फ़ोन करने के लिए धन्यवाद। हमारे डॉक्टर हैं: {doctors}। "
+    "आप किस डॉक्टर से मिलना चाहेंगे?",
+    "gu": "નમસ્તે, {clinic} માં ફોન કરવા બદલ આભાર. અમારા ડૉક્ટર છે: {doctors}. "
+    "આપ કયા ડૉક્ટરને મળવા માંગો છો?",
+}
 
 
-def build_greeting(settings: Settings, language: str | None = None) -> str:
+def _spoken_doctors(doctors: Sequence[tuple[str, str]], language: str | None) -> str:
+    """English: "Dr. A for Neurology, Dr. B for Pediatrics and Dr. C for Cardiology".
+    Hindi / Gujarati: "Dr. A (Neurology), Dr. B (Pediatrics), Dr. C (Cardiology)"."""
+    if language in DOCTOR_GREETINGS:
+        return ", ".join(f"{name} ({area})" if area else name for name, area in doctors)
+    items = [f"{name} for {area}" if area else name for name, area in doctors]
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def build_greeting(
+    settings: Settings,
+    language: str | None = None,
+    doctors: Sequence[tuple[str, str]] = (),
+) -> str:
+    """The first thing the agent says. `doctors` ((name, specialty) pairs): named in it."""
+    clinic = settings.clinic_name
+    if doctors:
+        names = _spoken_doctors(doctors, language)
+        if language in DOCTOR_GREETINGS:
+            return DOCTOR_GREETINGS[language].format(clinic=clinic, doctors=names)
+        return settings.agent_greeting_doctors.format(
+            name=settings.agent_name, clinic=clinic, doctors=names
+        )
     if language in GREETINGS:
-        return GREETINGS[language].format(clinic=settings.clinic_name)
-    return settings.agent_greeting.format(name=settings.agent_name, clinic=settings.clinic_name)
+        return GREETINGS[language].format(clinic=clinic)
+    return settings.agent_greeting.format(name=settings.agent_name, clinic=clinic)
 
 
 def language_rule(language: str | None) -> str:

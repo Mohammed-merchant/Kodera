@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.business.appointments import normalize_phone
+from app.business.tenants import current_tenant
 from app.db.models import Appointment
 
 log = structlog.get_logger(__name__)
@@ -56,7 +57,7 @@ async def mirror_booking(
     async with factory() as session:
         appt = await session.scalar(select(Appointment).where(Appointment.external_id == uid))
         if appt is None:
-            appt = Appointment(external_id=uid, source=source)
+            appt = Appointment(external_id=uid, source=source, tenant_id=current_tenant.get())
             session.add(appt)
         appt.patient_name = (name or appt.patient_name or "Unknown").strip()[:100]
         appt.phone = phone or appt.phone or ""

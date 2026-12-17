@@ -1,7 +1,6 @@
 """Security helpers.
 
-Twilio webhook signature check lives here. Future: Telnyx webhook signatures
-(Ed25519 with TELNYX_PUBLIC_KEY) and the GATEWAY_API_KEY check for admin routes.
+The Twilio webhook signature check and the Exotel media-stream token.
 """
 
 import hmac

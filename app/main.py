@@ -12,7 +12,16 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app import __version__
-from app.api.routes import calcom_webhook, dashboard, exotel, health, webhooks
+from app.api.routes import (
+    auth,
+    calcom_webhook,
+    client,
+    dashboard,
+    exotel,
+    health,
+    platform,
+    webhooks,
+)
 from app.api.ws import exotel_media, media
 from app.core import metrics
 from app.core.config import get_settings
@@ -47,6 +56,24 @@ async def _warm_llm(factory: async_sessionmaker[AsyncSession], plugins: asyncio.
         log.exception("llm_warm_up_failed")
 
 
+async def _bootstrap_owner(factory: async_sessionmaker[AsyncSession]) -> None:
+    """Create the first super admin from PLATFORM_OWNER_EMAIL/PASSWORD if there is none."""
+    if not (settings.platform_owner_email and settings.platform_owner_password.get_secret_value()):
+        return
+    from app.cli import create_platform_user
+
+    try:
+        created = await create_platform_user(
+            factory, settings.platform_owner_email,
+            settings.platform_owner_password.get_secret_value(), name="Owner", role="owner",
+            only_if_none=True,
+        )  # fmt: skip
+        if created:
+            log.info("platform_owner_created")
+    except Exception:
+        log.exception("platform_owner_bootstrap_failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Clients connect lazily, so startup does not fail if a dependency is down;
@@ -55,6 +82,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.session_factory = create_session_factory(app.state.db_engine)
     app.state.redis = Redis.from_url(settings.redis_url)
     log.info("app_started", version=__version__, env=settings.app_env)
+    await _bootstrap_owner(app.state.session_factory)
     warm_up_task = None
     greeting_task = None
     llm_task = None
@@ -78,12 +106,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.info("app_stopped")
 
 
-app = FastAPI(title="AI Calling Agent", version=__version__, lifespan=lifespan)
+# No /docs, /redoc or /openapi.json: they would show anyone on the internet every endpoint.
+app = FastAPI(
+    title="AI Calling Agent",
+    version=__version__,
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 app.include_router(health.router)
 app.include_router(webhooks.router)
 app.include_router(media.router)
 app.include_router(exotel.router)
 app.include_router(dashboard.router)
+app.include_router(auth.router)
+app.include_router(platform.router)
+app.include_router(client.router)
 app.include_router(calcom_webhook.router)
 app.include_router(exotel_media.router)
 

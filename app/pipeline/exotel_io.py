@@ -15,19 +15,20 @@ The session resamples the TTS audio to 8 kHz for us (it honours AudioOutput.samp
 import asyncio
 import base64
 import contextlib
+import json
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-import orjson
 import structlog
 from fastapi import WebSocket, WebSocketDisconnect
 from livekit import rtc
 from livekit.agents.voice import io
 
 from app.pipeline.denoise import Denoiser
+from app.pipeline.voice_gate import VoiceGate
 from app.providers import exotel as exotel_provider
 
 log = structlog.get_logger(__name__)
@@ -49,11 +50,12 @@ SendJson = Callable[[dict[str, Any]], Awaitable[None]]
 class ExotelAudioInput(io.AudioInput):
     """Caller audio from Exotel, as LiveKit audio frames."""
 
-    def __init__(self, denoiser: Denoiser | None = None) -> None:
+    def __init__(self, denoiser: Denoiser | None = None, gate: VoiceGate | None = None) -> None:
         super().__init__(label="ExotelInput")
         self._frames: asyncio.Queue[rtc.AudioFrame | None] = asyncio.Queue()
         self._odd = b""  # half a sample left over from the previous payload
         self.denoiser = denoiser  # noise suppression, before voice detection and speech-to-text
+        self.gate = gate  # then background voices are turned down
 
     def push(self, pcm: bytes) -> None:
         data = self._odd + pcm
@@ -66,6 +68,8 @@ class ExotelAudioInput(io.AudioInput):
             usable = len(data)
             if not usable:
                 return  # still filling the filter's first 10 ms
+        if self.gate is not None:
+            data = self.gate.push(data[:usable])
         if self._frames.qsize() >= MAX_INPUT_FRAMES:
             with contextlib.suppress(asyncio.QueueEmpty):
                 self._frames.get_nowait()
@@ -81,8 +85,18 @@ class ExotelAudioInput(io.AudioInput):
     def close(self) -> None:
         if self.denoiser is not None:
             if self.denoiser.load:
-                log.info("noise_suppression_load", load=round(self.denoiser.load, 4))
+                log.info(
+                    "noise_suppression_load",
+                    load=round(self.denoiser.load, 4),
+                    peak=round(self.denoiser.peak, 4),
+                )
             self.denoiser.close()
+        if self.gate is not None and self.gate.level is not None:
+            log.info(
+                "voice_gate",
+                caller_db=round(self.gate.level, 1),
+                turned_down=round(self.gate.turned_down, 3),
+            )
         self._frames.put_nowait(None)
 
     async def __anext__(self) -> rtc.AudioFrame:
@@ -259,17 +273,23 @@ class ExotelAudioOutput(io.AudioOutput):
 class ExotelSocket:
     """Owns the Exotel WebSocket for the duration of the agent call."""
 
-    def __init__(self, ws: WebSocket, stream_sid: str, denoiser: Denoiser | None = None) -> None:
+    def __init__(
+        self,
+        ws: WebSocket,
+        stream_sid: str,
+        denoiser: Denoiser | None = None,
+        gate: VoiceGate | None = None,
+    ) -> None:
         self.ws = ws
         self.stream_sid = stream_sid
-        self.audio_input = ExotelAudioInput(denoiser)
+        self.audio_input = ExotelAudioInput(denoiser, gate)
         self.audio_output = ExotelAudioOutput(self.send_json, stream_sid)
         self._send_lock = asyncio.Lock()
         self.end_reason = "call ended"
 
     async def send_json(self, message: dict[str, Any]) -> None:
         async with self._send_lock:
-            await self.ws.send_text(orjson.dumps(message).decode())
+            await self.ws.send_text(json.dumps(message, separators=(",", ":")))
 
     async def read_until_hangup(self) -> str:
         """Feed caller audio into the session until Exotel stops or the socket closes."""
@@ -280,9 +300,9 @@ class ExotelSocket:
                     self.end_reason = "message too large"
                     break
                 try:
-                    message = orjson.loads(raw)
+                    message = json.loads(raw)
                     event = message.get("event")
-                except (orjson.JSONDecodeError, AttributeError):
+                except (json.JSONDecodeError, AttributeError):
                     continue  # one broken message must not drop the call
                 if event == "media":
                     media = message.get("media") or {}

@@ -10,9 +10,9 @@ hard time limit so a stuck call cannot run up the Twilio bill.
 
 import asyncio
 import contextlib
+import json
 from typing import Annotated, Any
 
-import orjson
 import structlog
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
@@ -63,9 +63,9 @@ async def media_stream(ws: WebSocket, settings: Annotated[Settings, Depends(get_
                     await _close_quietly(ws, POLICY_VIOLATION)
                     break
                 try:
-                    message = orjson.loads(raw)
+                    message = json.loads(raw)
                     event = message.get("event")
-                except (orjson.JSONDecodeError, AttributeError):
+                except (json.JSONDecodeError, AttributeError):
                     reason = "bad message"
                     await _close_quietly(ws, POLICY_VIOLATION)
                     break
@@ -100,7 +100,7 @@ async def media_stream(ws: WebSocket, settings: Annotated[Settings, Depends(get_
                             "streamSid": stream_sid,
                             "media": {"payload": media.get("payload", "")},
                         }
-                        await ws.send_text(orjson.dumps(echo).decode())
+                        await ws.send_text(json.dumps(echo, separators=(",", ":")))
                 elif event == "stop":
                     reason = "stop"
                     break

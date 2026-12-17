@@ -122,8 +122,8 @@ async def test_malformed_call_sid_is_rejected(env: Env) -> None:
 
 
 async def test_webhooks_hidden_from_openapi(env: Env) -> None:
-    paths = (await env.client.get("/openapi.json")).json()["paths"]
-    assert not [p for p in paths if p.startswith("/webhooks")]
+    # There is no public API description at all (it would list every route).
+    assert (await env.client.get("/openapi.json")).status_code == 404
 
 
 async def test_stream_twiml_when_enabled(env: Env) -> None:

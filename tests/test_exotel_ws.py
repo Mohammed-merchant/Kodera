@@ -1,8 +1,8 @@
 import base64
+import json
 from collections.abc import Iterator
 from typing import Any
 
-import orjson
 import pytest
 from pydantic import SecretStr
 from starlette.testclient import TestClient
@@ -17,12 +17,12 @@ TOKEN = "api-token"
 ACCOUNT = "exotel_acct"
 SID = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
 AUTH = {"Authorization": "Basic " + base64.b64encode(f"{KEY}:{TOKEN}".encode()).decode()}
-STOP = orjson.dumps({"event": "stop", "stop": {"call_sid": SID, "reason": "callended"}}).decode()
+STOP = json.dumps({"event": "stop", "stop": {"call_sid": SID, "reason": "callended"}})
 SAVED: list[tuple[str, str, dict[str, Any]]] = []
 
 
 def start_msg(call_sid: str = SID, account: str = ACCOUNT) -> str:
-    return orjson.dumps(
+    return json.dumps(
         {
             "event": "start",
             "sequence_number": 1,
@@ -37,14 +37,14 @@ def start_msg(call_sid: str = SID, account: str = ACCOUNT) -> str:
                 "media_format": {"encoding": "raw", "sample_rate": 8000, "bit_rate": 128},
             },
         }
-    ).decode()
+    )
 
 
 def media_msg(nbytes: int, fill: int = 1) -> str:
     payload = base64.b64encode(bytes([fill]) * nbytes).decode()
-    return orjson.dumps(
+    return json.dumps(
         {"event": "media", "stream_sid": "ST123", "media": {"chunk": 1, "payload": payload}}
-    ).decode()
+    )
 
 
 async def fake_record(
@@ -135,7 +135,7 @@ def test_audio_is_echoed_back_in_valid_chunks(client: TestClient) -> None:
         ws.send_text(start_msg())
         for _ in range(4):  # 4 x 1000 bytes: the first reply is only sent at 3200 bytes
             ws.send_text(media_msg(1000))
-        reply = orjson.loads(ws.receive_text())
+        reply = json.loads(ws.receive_text())
         assert reply["event"] == "media"
         assert reply["stream_sid"] == "ST123"
         audio = base64.b64decode(reply["media"]["payload"])
@@ -150,31 +150,31 @@ def test_no_reply_until_enough_audio(client: TestClient) -> None:
         ws.send_text(start_msg())
         ws.send_text(media_msg(1600))
         ws.send_text(media_msg(1600))  # now 3200 bytes buffered -> exactly one reply
-        reply = orjson.loads(ws.receive_text())
+        reply = json.loads(ws.receive_text())
         assert len(base64.b64decode(reply["media"]["payload"])) == 3200
         ws.send_text(STOP)
     assert SAVED[-1][2]["chunks_sent"] == 1
 
 
 def test_broken_audio_frame_is_ignored_and_call_continues(client: TestClient) -> None:
-    bad = orjson.dumps({"event": "media", "media": {"payload": "***"}}).decode()
+    bad = json.dumps({"event": "media", "media": {"payload": "***"}})
     with connect(client) as ws:
         ws.send_text(start_msg())
         ws.send_text(bad)
         ws.send_text(media_msg(3200))
-        assert orjson.loads(ws.receive_text())["event"] == "media"
+        assert json.loads(ws.receive_text())["event"] == "media"
         ws.send_text(STOP)
 
 
 def test_dtmf_and_mark_events_are_ignored(client: TestClient) -> None:
-    dtmf = orjson.dumps({"event": "dtmf", "dtmf": {"digit": "5", "duration": "100"}}).decode()
-    mark = orjson.dumps({"event": "mark", "mark": {"name": "x"}}).decode()
+    dtmf = json.dumps({"event": "dtmf", "dtmf": {"digit": "5", "duration": "100"}})
+    mark = json.dumps({"event": "mark", "mark": {"name": "x"}})
     with connect(client) as ws:
         ws.send_text(start_msg())
         ws.send_text(dtmf)
         ws.send_text(mark)
         ws.send_text(media_msg(3200))
-        assert orjson.loads(ws.receive_text())["event"] == "media"
+        assert json.loads(ws.receive_text())["event"] == "media"
         ws.send_text(STOP)
 
 
@@ -245,11 +245,11 @@ def test_the_menu_language_reaches_the_agent(
     monkeypatch.setattr(exotel_media, "record_stream_event", fake_record)
     monkeypatch.setattr(exotel_media, "run_call", fake_run_call)
     app.dependency_overrides[get_settings] = lambda: _settings(voice_agent_enabled=True)
-    start = orjson.loads(start_msg())
+    start = json.loads(start_msg())
     start["start"]["custom_parameters"] = custom
     try:
         with TestClient(app) as c, c.websocket_connect(path, headers=AUTH) as ws:
-            ws.send_text(orjson.dumps(start).decode())
+            ws.send_text(json.dumps(start))
             with pytest.raises(WebSocketDisconnect):
                 ws.receive_text()
     finally:
@@ -265,7 +265,8 @@ def test_second_account_key_is_accepted_for_the_handshake(client: TestClient) ->
     alt = {"Authorization": "Basic " + base64.b64encode(b"alt-key:alt-token").decode()}
     with connect(client, alt) as ws:
         ws.close()
-    with pytest.raises(WebSocketDisconnect), connect(client, {
-        "Authorization": "Basic " + base64.b64encode(b"alt-key:wrong").decode()
-    }):
+    with (
+        pytest.raises(WebSocketDisconnect),
+        connect(client, {"Authorization": "Basic " + base64.b64encode(b"alt-key:wrong").decode()}),
+    ):
         pass

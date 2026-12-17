@@ -4,7 +4,7 @@ A **layered modular monolith**. One FastAPI process handles HTTP, carrier webhoo
 audio loop. Only after-call work is event-driven.
 
 ```
-carrier (Telnyx) ──HTTPS webhooks──▶ api/routes ──▶ business ──▶ providers (Call Control API)
+carrier (Exotel) ──HTTPS webhooks──▶ api/routes ──▶ business ──▶ providers (Call Control API)
         │                                              │
         └──── WSS media stream ──▶ api/ws ──▶ pipeline (LiveKit Agents) ──HTTP──▶ GPU model server
                                                        │                 (STT / LLM / TTS)
@@ -22,7 +22,7 @@ Dependencies point downward only. A layer never imports from a layer above it.
 | api | `app/api` | HTTP routes (health, webhooks, admin) and the media-stream WebSocket. Thin: parse, check, delegate. |
 | business | `app/business` | Call lifecycle, call state machine, US compliance rules, and LLM tools. |
 | pipeline | `app/pipeline` | The LiveKit Agents voice loop: VAD → STT → LLM → TTS, with barge-in. Runs inside the app process; `exotel_io.py` plugs the Exotel WebSocket in as the session's audio input and output (no LiveKit server needed). |
-| providers | `app/providers` | Carrier adapters behind one small interface: Telnyx now, Twilio later. |
+| providers | `app/providers` | Carrier adapters behind one small interface: Exotel and Twilio. |
 | db | `app/db` | Async SQLAlchemy session, models (calls, transcripts, consent), repositories and Alembic migrations. |
 | events | `app/events` | Publishes and consumes after-call events on Redis Streams. |
 | workers | `app/workers` | ARQ jobs for after-call work, such as summaries and syncing. |

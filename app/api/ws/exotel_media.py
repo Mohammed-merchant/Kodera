@@ -11,9 +11,9 @@ connection is refused. Every connection also has a hard time limit.
 import asyncio
 import base64
 import contextlib
+import json
 from typing import Annotated, Any
 
-import orjson
 import structlog
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
@@ -95,9 +95,9 @@ async def exotel_media_stream(
                     await _close_quietly(ws, POLICY_VIOLATION)
                     break
                 try:
-                    message = orjson.loads(raw)
+                    message = json.loads(raw)
                     event = message.get("event")
-                except (orjson.JSONDecodeError, AttributeError):
+                except (json.JSONDecodeError, AttributeError):
                     reason = "bad message"
                     await _close_quietly(ws, POLICY_VIOLATION)
                     break
@@ -141,6 +141,14 @@ async def exotel_media_stream(
                             redis=ws.app.state.redis,
                             settings=settings,
                             language=language,
+                            # Which client: the number that was called, or ?tenant=<slug> in
+                            # the Voicebot URL (passed through as a custom parameter).
+                            called_number=str(start.get("to", "")),
+                            tenant_hint=str(
+                                (custom.get("tenant") if isinstance(custom, dict) else None)
+                                or ws.query_params.get("tenant")
+                                or ""
+                            )[:48],
                         )
                         await saving
                         await _close_quietly(ws)
@@ -164,7 +172,7 @@ async def exotel_media_stream(
                             "stream_sid": stream_sid,
                             "media": {"payload": base64.b64encode(chunk).decode()},
                         }
-                        await ws.send_text(orjson.dumps(reply).decode())
+                        await ws.send_text(json.dumps(reply, separators=(",", ":")))
                         sent_chunks += 1
                 elif event == "stop":
                     stop = message.get("stop") or {}

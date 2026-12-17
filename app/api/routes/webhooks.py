@@ -2,7 +2,6 @@
 
 Twilio webhooks: Twilio calls them when someone dials our number and when the call
 status changes. Every request is signature-checked before any of our code runs.
-Telnyx routes will be added later.
 """
 
 import re

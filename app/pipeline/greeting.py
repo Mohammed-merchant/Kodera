@@ -12,6 +12,7 @@ import asyncio
 import httpx
 import structlog
 
+from app.business.booking_backend import greeting_doctors, hms_doctors
 from app.core.config import Settings
 from app.pipeline.prompts import build_greeting
 
@@ -33,8 +34,21 @@ def cached_text(text: str) -> bytes | None:
     return _cache.get(text)
 
 
-def cached(settings: Settings, language: str | None = None) -> bytes | None:
-    return _cache.get(build_greeting(settings, language))
+def cached_greeting(text: str) -> bytes | None:
+    return _cache.get(text)
+
+
+async def remember(settings: Settings, text: str) -> None:
+    """Make and keep the audio of a phrase that was not ready (the doctor list changed), so the
+    next call has it."""
+    if text in _cache:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            if audio := await _fetch(client, settings, text):
+                _cache[text] = audio
+    except httpx.HTTPError as exc:
+        log.warning("phrase_audio_unreachable", error=type(exc).__name__)
 
 
 async def _fetch(client: httpx.AsyncClient, settings: Settings, text: str) -> bytes | None:
@@ -52,10 +66,11 @@ async def _fetch(client: httpx.AsyncClient, settings: Settings, text: str) -> by
 
 async def prefetch(settings: Settings) -> None:
     """Fetch the audio of the fixed phrases; keep trying until the GPU server answers."""
-    # Every language of the phone menu: the greeting and the filler of each.
-    texts = [build_greeting(settings), FILLER]
+    # Every language of the phone menu: the greeting (naming the doctors) and the filler of each.
+    doctors = greeting_doctors(settings, await hms_doctors(settings))
+    texts = [build_greeting(settings, None, doctors), FILLER]
     for lang, text in FILLERS.items():
-        texts += [build_greeting(settings, lang), text]
+        texts += [build_greeting(settings, lang, doctors), text]
     while any(t not in _cache for t in texts):
         try:
             async with httpx.AsyncClient(timeout=20.0) as client:

@@ -4,16 +4,37 @@ Both structlog loggers and standard-library loggers (uvicorn, sqlalchemy, ...)
 are rendered as one JSON object per line on stdout.
 """
 
+import json
 import logging
+import re
 import sys
 
-import orjson
 import structlog
 from structlog.typing import Processor
 
 
-def _orjson_dumps(obj: object, default: object = None) -> str:
-    return orjson.dumps(obj, default=default).decode()  # type: ignore[arg-type]
+def _json_dumps(obj: object, **kwargs: object) -> str:
+    # The standard library, not orjson: orjson 3.13 (the latest) has open heap-overflow
+    # advisories, and log lines carry text from callers.
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"), **kwargs)  # type: ignore[arg-type]
+
+
+# Query parameters that carry secrets (the Exotel webhook token is in the URL Exotel calls).
+_SECRET_QUERY = re.compile(r"((?:^|[?&])(?:token|secret|key|password|code)=)[^&\s\"]*", re.I)
+
+
+def redact(text: str) -> str:
+    """'...?token=abc&x=1' -> '...?token=[hidden]&x=1'."""
+    return _SECRET_QUERY.sub(r"\1[hidden]", text)
+
+
+class _RedactAccessLog(logging.Filter):
+    """Uvicorn logs every request line with its query string: hide the secrets in it."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(redact(a) if isinstance(a, str) else a for a in record.args)
+        return True
 
 
 def setup_logging(level: str = "INFO") -> None:
@@ -38,7 +59,7 @@ def setup_logging(level: str = "INFO") -> None:
         foreign_pre_chain=shared,
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-            structlog.processors.JSONRenderer(serializer=_orjson_dumps),
+            structlog.processors.JSONRenderer(serializer=_json_dumps),
         ],
     )
 
@@ -54,6 +75,9 @@ def setup_logging(level: str = "INFO") -> None:
         logger = logging.getLogger(name)
         logger.handlers = []
         logger.propagate = True
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _RedactAccessLog) for f in access.filters):
+        access.addFilter(_RedactAccessLog())
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:

@@ -40,11 +40,14 @@ class CallRecorder:
     """Writes to Redis from a background queue, in order, so a slow or dead Redis can never
     hold up the call: the methods below return at once."""
 
-    def __init__(self, redis: Redis, call_sid: str, *, provider: str, caller: str) -> None:
+    def __init__(
+        self, redis: Redis, call_sid: str, *, provider: str, caller: str, tenant_id: int = 1
+    ) -> None:
         self.redis = redis
         self.call_sid = call_sid
         self.provider = provider
         self.caller = caller
+        self.tenant_id = tenant_id
         self.meta_key, self.turns_key, self.events_key = keys(call_sid)
         # Facts the reply guard needs: did a booking / cancel really succeed in this call?
         self.booked = False
@@ -83,6 +86,7 @@ class CallRecorder:
                 mapping={
                     "provider": self.provider,
                     "caller": self.caller,
+                    "tenant_id": str(self.tenant_id),
                     "started_at": _now(),
                     "last_activity": str(time.time()),
                     "state": "live",

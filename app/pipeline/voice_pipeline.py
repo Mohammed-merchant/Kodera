@@ -22,9 +22,9 @@ from fastapi import WebSocket
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.business import integrations
+from app.business import agent_config, integrations, tenants
 from app.business.appointments import schedule_from_settings
-from app.business.booking_backend import doctor_list, prefetch_hms
+from app.business.booking_backend import greeting_doctors, hms_doctors, prefetch_hms
 from app.business.call_flush import flush_call
 from app.core import metrics
 from app.core.config import Settings
@@ -111,12 +111,14 @@ async def warm_llm(settings: Settings, factory: async_sessionmaker[AsyncSession]
     from app.pipeline.services import create_llm
     from app.pipeline.tools import build_tools
 
+    doctors = await hms_doctors(settings)
     prompt = build_system_prompt(
-        settings, schedule_from_settings(settings).now(), await doctor_list(settings)
+        settings, schedule_from_settings(settings).now(), [d.describe() for d in doctors]
     )
     ctx = llm.ChatContext.empty()
     ctx.add_message(role="system", content=prompt)
-    ctx.add_message(role="assistant", content=build_greeting(settings))
+    greeting = build_greeting(settings, None, greeting_doctors(settings, doctors))
+    ctx.add_message(role="assistant", content=greeting)
     ctx.add_message(role="user", content="Hello?")
     tools = build_tools(settings, factory, caller_number="", call_sid="warm-up")
     started = time.perf_counter()
@@ -397,6 +399,28 @@ def _seconds_to_ms(value: Any) -> int | None:
     return round(value * 1000) if isinstance(value, int | float) else None
 
 
+def _instructions(
+    settings: Settings, config: dict[str, Any], doctors: list[Any], language: str | None
+) -> str:
+    """The system prompt: the built-in receptionist prompt plus the client's tone, facts and
+    instructions, or the developers' full replacement prompt for this client."""
+    now = schedule_from_settings(settings).now()
+    base = build_system_prompt(settings, now, [d.describe() for d in doctors])
+    override = agent_config.clean(config).system_prompt_override
+    if override and override.strip():
+        from app.business.appointments import describe_hours
+        from app.pipeline.prompts import _calendar, _clock_hour
+
+        base = agent_config.render_override(override, {
+            "agent": settings.agent_name, "business": settings.clinic_name,
+            "calendar": _calendar(settings, now), "today": f"{now:%A} {now.day} {now:%B %Y}",
+            "now": f"between {_clock_hour(now.hour)} and {_clock_hour(now.hour + 1)}",
+            "address": settings.clinic_address, "pricing": settings.clinic_fees,
+            "hours": describe_hours(schedule_from_settings(settings), settings),
+        })  # fmt: skip
+    return base + agent_config.prompt_addendum(config) + language_rule(language)
+
+
 async def run_call(
     ws: WebSocket,
     *,
@@ -407,11 +431,18 @@ async def run_call(
     redis: Redis,
     settings: Settings,
     language: str | None = None,
+    called_number: str = "",
+    tenant_hint: str = "",
 ) -> str:
     """Run the agent until the call ends. Returns a short reason for the call log.
 
     language: "en", "hi" or "gu" when the caller picked one in the Exotel phone menu (the
-    greeting, the filler, the speech-to-text and the replies then all use it), else None."""
+    greeting, the filler, the speech-to-text and the replies then all use it), else None.
+    called_number / tenant_hint: which client this call is for (see app/business/tenants.py).
+    That client's agent settings from the dashboard are laid over .env for this call only."""
+    tenant = await tenants.for_call(session_factory, called_number, tenant_hint)
+    tenants.current_tenant.set(tenant.id)  # every booking query of this call uses it
+    settings = agent_config.apply(settings, tenant.agent_config)
     # Checked while the session is being built, so it adds no waiting before the greeting.
     gpu_check = asyncio.create_task(gpu_server_reachable(settings))
 
@@ -422,12 +453,20 @@ async def run_call(
     from app.pipeline.exotel_io import ExotelSocket
     from app.pipeline.services import create_llm, create_stt, create_tts, create_vad
     from app.pipeline.tools import build_tools
+    from app.pipeline.voice_gate import VoiceGate
 
-    recorder = CallRecorder(redis, call_sid, provider="exotel", caller=caller_number)
+    recorder = CallRecorder(
+        redis, call_sid, provider="exotel", caller=caller_number, tenant_id=tenant.id
+    )
     await recorder.start()
 
-    greeting = build_greeting(settings, language)
-    greeting_pcm = greeting_audio.cached(settings, language)
+    # The doctors (cached list: no wait at the start of the call), for the prompt and, if set,
+    # the greeting.
+    doctors = await hms_doctors(settings)
+    greeting = build_greeting(settings, language, greeting_doctors(settings, doctors))
+    greeting_pcm = greeting_audio.cached_greeting(greeting)
+    if greeting_pcm is None:  # e.g. the doctor list changed: spoken live now, ready next call
+        _remember = asyncio.create_task(greeting_audio.remember(settings, greeting))
     filler = greeting_audio.filler(language)
     # Google Sheet / Calendar as set in the dashboard right now (no restart needed).
     booking_settings = await integrations.effective_settings(settings, session_factory)
@@ -446,10 +485,7 @@ async def run_call(
     agent = _agent_cls()(
         recorder=recorder,
         filler=filler,
-        instructions=build_system_prompt(
-            settings, schedule_from_settings(settings).now(), await doctor_list(settings)
-        )
-        + language_rule(language),
+        instructions=_instructions(settings, tenant.agent_config, doctors, language),
         chat_ctx=chat_ctx,
         tools=tools,
     )
@@ -477,7 +513,8 @@ async def run_call(
         user_away_timeout=float(settings.agent_idle_seconds),
     )
     denoiser = Denoiser(8_000, settings.noise_keep) if settings.noise_suppression else None
-    phone = ExotelSocket(ws, stream_sid, denoiser)
+    gate = VoiceGate(8_000, settings.voice_gate_margin_db) if settings.voice_gate else None
+    phone = ExotelSocket(ws, stream_sid, denoiser, gate)
     session.input.audio = phone.audio_input
     session.output.audio = phone.audio_output
 

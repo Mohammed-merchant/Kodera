@@ -45,7 +45,9 @@ PAGE_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; "
-        "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+        "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; "
+        # No other site may frame the dashboard (clickjacking).
+        "frame-ancestors 'none'"
     ),
 }
 
@@ -85,7 +87,8 @@ async def login(
         max_age=settings.dashboard_session_hours * 3600,
         httponly=True,
         samesite="strict",
-        secure=settings.app_env == "production",
+        # HTTPS (as the proxy reports it) or production: the cookie never travels over plain HTTP.
+        secure=request.url.scheme == "https" or settings.app_env == "production",
         path="/dashboard",
     )
     response.headers["Cache-Control"] = "no-store"

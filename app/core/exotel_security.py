@@ -8,10 +8,10 @@ The WebSocket uses the Basic auth that Exotel documents (see providers/exotel.py
 """
 
 import hmac
+import json
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
 
-import orjson
 import structlog
 from fastapi import Depends, HTTPException, Request
 from starlette.datastructures import QueryParams
@@ -68,8 +68,8 @@ async def verify_exotel_webhook(
             content_type = request.headers.get("content-type", "")
             if "json" in content_type:
                 try:
-                    parsed = orjson.loads(body)
-                except orjson.JSONDecodeError as exc:
+                    parsed = json.loads(body)
+                except json.JSONDecodeError as exc:
                     raise HTTPException(status_code=400, detail="Invalid JSON") from exc
                 if not isinstance(parsed, dict):
                     raise HTTPException(status_code=400, detail="Invalid JSON")

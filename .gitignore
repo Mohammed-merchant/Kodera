@@ -47,3 +47,6 @@ backups/
 
 # Monitoring: the model server key written at deploy
 monitoring/secrets/
+
+# Local virtual environments (each machine makes its own)
+venv/

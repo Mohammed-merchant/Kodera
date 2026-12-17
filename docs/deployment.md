@@ -63,7 +63,7 @@ Set at least:
 - `PUBLIC_BASE_URL=https://YOUR_DOMAIN`
 - `POSTGRES_PASSWORD`: generate with `openssl rand -hex 24`
 - `DATABASE_URL`: same password: `postgresql+asyncpg://app:THE_PASSWORD@postgres:5432/app`
-- Telnyx keys, `LLM_*`, `STT_BASE_URL`, `TTS_BASE_URL` (GPU server addresses), `GATEWAY_API_KEY`
+- Exotel keys, `LLM_*`, `STT_BASE_URL`, `TTS_BASE_URL` (GPU server addresses), `DASHBOARD_PASSWORD`
 
 Never commit `.env`. `deploy.sh` refuses to run while `change-me` or `replace-me` remain in the password lines.
 
@@ -90,8 +90,7 @@ The first HTTPS request may fail for up to a minute while Caddy obtains the cert
 If it keeps failing: `docker compose -f docker-compose.yml -f docker-compose.prod.yml logs caddy`
 (usually DNS not pointing at the server yet, or port 80/443 closed).
 
-Point Telnyx at: webhook `https://YOUR_DOMAIN/...` (the webhook and `/ws/*` routes are not implemented yet; use the paths in
-`app/api/`), and the media stream `wss://YOUR_DOMAIN/ws/...`.
+Point the carrier at this server: for Exotel see [exotel.md](exotel.md).
 
 Tip: save a shortcut so the commands below are shorter:
 

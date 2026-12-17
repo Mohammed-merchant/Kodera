@@ -19,10 +19,6 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://app:app@localhost:5432/app"
     redis_url: str = "redis://localhost:6379/0"
 
-    telnyx_api_key: SecretStr = SecretStr("")
-    telnyx_public_key: str = ""
-    telnyx_connection_id: str = ""
-
     # Which carrier is active. Only that carrier's webhook and WebSocket routes answer.
     call_provider: Literal["twilio", "exotel"] = "exotel"
 
@@ -56,16 +52,26 @@ class Settings(BaseSettings):
     stt_base_url: str = "http://localhost:8002/v1"
     tts_base_url: str = "http://localhost:8003/v1"
 
-    gateway_api_key: SecretStr = SecretStr("")
-
     # Staff dashboard at /dashboard. Empty password = the dashboard is switched off (404).
     dashboard_password: SecretStr = SecretStr("")
     dashboard_session_hours: int = 12
+    # Super admin console (/console) and client dashboards (/app): one account per person.
+    # The first owner is created at startup from these when no developer account exists yet
+    # (or run: uv run python -m app.cli create-owner). Clear the password after the first start.
+    platform_owner_email: str = ""
+    platform_owner_password: SecretStr = SecretStr("")
 
     # Voice agent. False = old echo test (caller hears their own voice).
     voice_agent_enabled: bool = True
     agent_name: str = "Kodera"
     agent_greeting: str = "Hello, thank you for calling {clinic}. How can I help you today?"
+    # Several doctors (Smart Hospital): name them all in the greeting. Off: the greeting stays
+    # short and the agent names the doctors when the caller asks for an appointment.
+    agent_greeting_names_doctors: bool = False
+    agent_greeting_doctors: str = (
+        "Hello, thank you for calling {clinic}. Our doctors are {doctors}. "
+        "Which doctor would you like to see?"
+    )
     # --- Where appointments live: "local" (our own table) or "calcom" (self-hosted Cal.diy). ---
     booking_backend: Literal["local", "calcom", "hms"] = "local"
     cal_api_url: str = "http://calcom-api:80"  # Cal.diy API v2, reached inside the Docker network
@@ -109,6 +115,11 @@ class Settings(BaseSettings):
     # sound mixed back in (0 = remove all background, 0.15 = about 16 dB quieter).
     noise_suppression: bool = True
     noise_keep: float = 0.15
+    # Background voices (people near the caller, a TV): audio this many dB quieter than the
+    # caller's own voice is turned down 30 dB before voice detection and speech-to-text.
+    # Lower = stricter; too low cuts the caller's soft words.
+    voice_gate: bool = True
+    voice_gate_margin_db: float = 15.0
     # Hang up if nobody speaks for this long.
     agent_idle_seconds: int = 45
 

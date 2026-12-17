@@ -318,17 +318,24 @@ def hms_client(settings: Settings) -> HmsClient:
 _cal_clients: dict[tuple[str, str, int], CalClient] = {}
 
 
-async def doctor_list(settings: Settings) -> list[str]:
-    """The doctors for the system prompt (Smart Hospital backend only; cached, so usually
-    instant). Empty if there is no list: the tools then ask which doctor."""
+async def hms_doctors(settings: Settings) -> list[Doctor]:
+    """The hospital's doctors (Smart Hospital backend only; cached, so usually instant). Empty
+    if there is no list: the greeting then names nobody and the tools ask which doctor."""
     if settings.booking_backend != "hms" or not settings.hms_api_url:
         return []
     try:
-        doctors = await asyncio.wait_for(hms_client(settings).doctors(), 4.0)
+        return await asyncio.wait_for(hms_client(settings).doctors(), 4.0)
     except Exception as exc:  # never delay or break a call for this
         log.warning("hms_doctors_unavailable", error=type(exc).__name__)
         return []
-    return [d.describe() for d in doctors]
+
+
+def greeting_doctors(settings: Settings, doctors: list[Doctor]) -> list[tuple[str, str]]:
+    """(name, specialty) of each doctor, for the greeting; none when the greeting does not name
+    them (AGENT_GREETING_NAMES_DOCTORS)."""
+    if not settings.agent_greeting_names_doctors:
+        return []
+    return [(d.name, d.specialization or d.department) for d in doctors]
 
 
 PREFETCH_DAYS = 7
