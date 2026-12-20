@@ -50,3 +50,6 @@ monitoring/secrets/
 
 # Local virtual environments (each machine makes its own)
 venv/
+
+# Recordings and uploads (local storage)
+data/

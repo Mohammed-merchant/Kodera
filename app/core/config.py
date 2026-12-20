@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     # (python -c "import secrets; print(secrets.token_urlsafe(48))"). Changing it signs
     # everyone out. Locally an empty value means a random secret per start.
     auth_secret: SecretStr = SecretStr("")
+    # Call recordings and knowledge files (a Docker volume in production).
+    storage_dir: str = "data/storage"
     access_token_minutes: int = 15
     refresh_token_days: int = 14
     # Where the dashboards live (links in invitation and password-reset e-mails).

@@ -1,20 +1,63 @@
-import type { Metadata } from "next";
+"use client";
 
-import { Upcoming } from "@/components/shell/upcoming";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { KeyRound } from "lucide-react";
+import { useState } from "react";
 
-export const metadata: Metadata = { title: "Account" };
+import { ChangePasswordDialog } from "@/components/shell/account-menu";
+import { Button } from "@/components/ui/button";
+import { ErrorState, KeyValue, PageHeader, Panel, Skeleton } from "@/components/ui/data";
+import { Field, Input } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
+import { toast } from "@/components/ui/toast";
+import { Switch } from "@/components/ui/toggles";
+import { api, ApiError, unwrap } from "@/lib/api/client";
+import { can, useMe } from "@/lib/auth";
 
-export default function Page() {
+type Profile = { name: string; slug: string; industry: string; contact_email: string; timezone: string; plan_key: string };
+const TZ = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "America/New_York", "America/Chicago", "America/Los_Angeles"].map((z) => ({ value: z, label: z.replace("_", " ") }));
+
+export default function AccountPage() {
+  const me = useMe().data;
+  const qc = useQueryClient();
+  const write = can(me, "profile:write");
+  const [pw, setPw] = useState(false);
+  const [draft, setDraft] = useState<Partial<Profile> | null>(null);
+  const [err, setErr] = useState<Record<string, string>>({});
+  const q = useQuery({ queryKey: ["tenant", "profile"], queryFn: async () => (await unwrap(api.GET("/tenant/profile"))) as unknown as Profile });
+  const save = useMutation({
+    meta: { silent: true },
+    mutationFn: () => unwrap(api.PATCH("/tenant/profile", { body: draft ?? {} })),
+    onSuccess: () => { qc.invalidateQueries(); setDraft(null); setErr({}); toast.success("Business profile saved"); },
+    onError: (e) => setErr(e instanceof ApiError ? { ...e.fields, _: e.message } : { _: "Could not save." }),
+  });
+  const p = q.data;
+  const v = { ...p, ...draft } as Profile;
   return (
-    <Upcoming
-      title="Account"
-      description="Your business profile and security."
-      phase={5}
-      items={[
-        "Business profile",
-        "Change password",
-        "Two-step sign-in (prepared, switched on later)",
-      ]}
-    />
+    <>
+      <PageHeader title="Account" description="Your business profile and your sign-in." />
+      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !p ? <Skeleton className="h-72" /> : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel title="Business profile" description={write ? undefined : "Only the owner can change these."}
+            actions={write && <Button size="sm" variant="primary" disabled={!draft} loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>
+            <div className="grid gap-4">
+              {err._ && !err.timezone && <p role="alert" className="text-base text-err">{err._}</p>}
+              <Field label="Business name"><Input disabled={!write} value={v.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
+              <Field label="Billing e-mail"><Input disabled={!write} type="email" value={v.contact_email} onChange={(e) => setDraft({ ...draft, contact_email: e.target.value })} /></Field>
+              <Field label="Time zone" error={err.timezone} help="Times on every page and your opening hours use it."><Select disabled={!write} value={v.timezone} options={TZ} onValueChange={(z) => setDraft({ ...draft, timezone: z })} /></Field>
+              <KeyValue items={[["Account id", <span key="s" className="font-mono">{p.slug}</span>], ["Industry", <span key="i" className="capitalize">{p.industry.replace("_", " ")}</span>], ["Plan", <span key="p" className="capitalize">{p.plan_key}</span>]]} />
+            </div>
+          </Panel>
+          <Panel title="Security">
+            <div className="grid gap-4">
+              <KeyValue items={[["Signed in as", me?.email ?? ""]]} />
+              <Button className="justify-self-start" onClick={() => setPw(true)}><KeyRound />Change password</Button>
+              <Switch label="Two-step sign-in" description="Coming soon: a code from an authenticator app at every sign-in." checked={false} disabled onCheckedChange={() => {}} />
+            </div>
+          </Panel>
+        </div>
+      )}
+      <ChangePasswordDialog open={pw} onOpenChange={setPw} />
+    </>
   );
 }

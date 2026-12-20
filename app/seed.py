@@ -396,7 +396,47 @@ async def clear_demo(session: AsyncSession, tenant_id: int) -> None:
     await session.execute(delete(Tenant).where(Tenant.id == tenant_id))
 
 
-async def seed(factory: Factory, password: str, rnd: random.Random) -> list[tuple[str, str, str]]:
+def synth_recording(turns: list[tuple[str, int, int]], rnd: random.Random) -> tuple[bytes, int]:
+    """A stereo 8 kHz WAV for review of the call player: speech-like bursts (syllable rhythm, a
+    voiced tone plus breath) at each turn's real timings; caller left, agent right. Not a voice."""
+    import array
+    import io
+    import math
+    import wave
+
+    rate = 8000
+    total_ms = max(e for _, _, e in turns) + 600
+    n = total_ms * rate // 1000
+    left = array.array("h", bytes(2 * n))
+    right = array.array("h", bytes(2 * n))
+    for role, start, end in turns:
+        ch = left if role == "caller" else right
+        f0 = rnd.uniform(110, 150) if role == "caller" else rnd.uniform(190, 230)
+        syll = rnd.uniform(3.8, 5.2)
+        for i in range(start * rate // 1000, min(n, end * rate // 1000)):
+            t = i / rate
+            env = max(0.0, math.sin(math.pi * syll * t)) ** 1.5 * (0.6 + 0.4 * math.sin(0.7 * t))
+            v = (
+                0.55 * math.sin(2 * math.pi * f0 * t)
+                + 0.25 * math.sin(4 * math.pi * f0 * t)
+                + 0.2 * (rnd.random() - 0.5)
+            )
+            ch[i] = int(max(-1.0, min(1.0, env * v)) * 9000)
+    frames = array.array("h", bytes(4 * n))
+    frames[0::2] = left
+    frames[1::2] = right
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(frames.tobytes())
+    return buf.getvalue(), total_ms
+
+
+async def seed(
+    factory: Factory, password: str, rnd: random.Random, recordings_settings: Any = None
+) -> list[tuple[str, str, str]]:
     logins: list[tuple[str, str, str]] = []
     pw = hash_password(password)
     async with factory() as session, session.begin():
@@ -496,7 +536,7 @@ async def seed(factory: Factory, password: str, rnd: random.Random) -> list[tupl
                     )
                 )
                 logins.append((f"{demo.name} ({role.split('_')[1]})", email, "/app"))
-            await _calls(session, tenant, demo, rnd, now, tz)
+            await _calls(session, tenant, demo, rnd, now, tz, recordings_settings)
     return logins
 
 
@@ -507,7 +547,11 @@ async def _calls(
     rnd: random.Random,
     now: datetime,
     tz: ZoneInfo,
+    recordings_settings: Any = None,
 ) -> None:
+    from app.services import storage
+
+    recorded = 0
     contacts: dict[str, Contact] = {}
     taken: set[datetime] = set()
     regulars = [f"+9198{rnd.randint(10000000, 99999999)}" for _ in range(demo.volume // 6)]
@@ -576,6 +620,7 @@ async def _calls(
         session.add(call)
         await session.flush()
         offset = 0
+        timings: list[tuple[str, int, int]] = []
         for role, text in turns:
             length = 900 + 55 * len(text)
             reply = rnd.randint(620, 1350) if role == "agent" and offset else None
@@ -594,7 +639,15 @@ async def _calls(
                     tts_ms=reply and int(reply * 0.25),
                 )
             )
+            timings.append((role, offset, offset + length))
             offset += length + rnd.randint(250, 900)
+        # A few recent calls per client get a review recording (seed command only, not tests).
+        if recordings_settings is not None and recorded < 3 and outcome != "silent" and day < 10:
+            data, ms = synth_recording(timings, rnd)
+            key = f"t{tenant.id}/recordings/{call.id}.wav"
+            storage.put(recordings_settings, key, data)
+            call.recording_key, call.recording_duration_ms = key, ms
+            recorded += 1
         if outcome == "booked":
             slot = (started + timedelta(days=rnd.randint(1, 5))).replace(
                 minute=rnd.choice([0, 30]), second=0
@@ -686,7 +739,7 @@ async def main(argv: list[str]) -> None:
     engine = create_async_engine(settings.migrations_database_url or settings.database_url)
     try:
         logins = await seed(
-            create_session_factory(engine), opts.password, random.Random(opts.random_seed)
+            create_session_factory(engine), opts.password, random.Random(opts.random_seed), settings
         )
     finally:
         await engine.dispose()
