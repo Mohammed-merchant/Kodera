@@ -18,6 +18,7 @@ from app.api.v1 import (
     errors,
     tenant,
     tenant_agent,
+    tenant_integrations,
     tenant_more,
 )
 from app.api.v1.deps import Principal
@@ -42,6 +43,7 @@ def build() -> FastAPI:
     api.include_router(admin_tenants.router)
     api.include_router(tenant.router)
     api.include_router(tenant_agent.router)
+    api.include_router(tenant_integrations.router)
     api.include_router(tenant_more.router)
     api.include_router(tenant_more.media)
 

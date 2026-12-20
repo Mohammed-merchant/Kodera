@@ -9,7 +9,8 @@
     "lint": "eslint",
     "gen:api": "node scripts/gen-api.mjs",
     "typecheck": "tsc --noEmit",
-    "check:contrast": "node scripts/check-contrast.mjs"
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",

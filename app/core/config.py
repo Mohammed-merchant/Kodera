@@ -67,6 +67,19 @@ class Settings(BaseSettings):
     auth_secret: SecretStr = SecretStr("")
     # Call recordings and knowledge files (a Docker volume in production).
     storage_dir: str = "data/storage"
+    # Outgoing e-mail (invitations, password resets, call notifications). Empty host = e-mails
+    # are only logged. Port 587 uses STARTTLS, 465 uses TLS from the start.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from: str = "Kodera <no-reply@kodera.dev>"
+    # Cost estimate per call minute, in paise, until real provider bills are imported
+    # (PLAN.md decision 4). Shown in usage pages and statements.
+    rate_telephony_per_min: int = 60
+    rate_stt_per_min: int = 8
+    rate_llm_per_min: int = 14
+    rate_tts_per_min: int = 10
     access_token_minutes: int = 15
     refresh_token_days: int = 14
     # Where the dashboards live (links in invitation and password-reset e-mails).

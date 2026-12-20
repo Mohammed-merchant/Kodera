@@ -20,6 +20,7 @@ from app.business import tenants
 from app.db.models import DEFAULT_TENANT_ID, ToolInvocation, TranscriptTurn
 from app.db.repositories.calls import TERMINAL_STATUSES, add_event, upsert_call
 from app.db.rls import rls_tenant
+from app.events.publisher import publish_event
 from app.pipeline.call_recorder import keys
 
 log = structlog.get_logger(__name__)
@@ -121,6 +122,10 @@ async def _flush(redis: Redis, factory: async_sessionmaker[AsyncSession], call_s
                 )  # fmt: skip
             except Exception:  # a lead is a nice-to-have: never keep the call in Redis for it
                 log.exception("lead_save_failed", call_sid=call_sid)
+            # The worker summarises it, sends notifications and webhooks (app/services/
+            # after_call.py). If this is lost, the worker's rescue job finds the call anyway.
+            with contextlib.suppress(Exception):
+                await publish_event(redis, "call.saved", call_sid, {"call_id": call_id})
         await redis.delete(meta_key, turns_key, events_key)
         log.info("call_saved", call_sid=call_sid, **summary)
         return True

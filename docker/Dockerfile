@@ -29,6 +29,8 @@ RUN groupadd --system --gid 10001 app \
 WORKDIR /app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --chown=app:app app ./app
+# Recordings and knowledge files (a named volume is mounted here; it takes this owner).
+RUN mkdir -p /app/data/storage && chown -R app:app /app/data
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \

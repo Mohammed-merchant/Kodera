@@ -4,8 +4,16 @@ A self-hosted AI voice agent for phone calls. Python 3.12 + FastAPI, Exotel medi
 and a LiveKit Agents voice pipeline. The STT, LLM and TTS models run on a separate GPU server
 (see [model_server/README.md](model_server/README.md)).
 
-**Status: scaffold only.** Only `/health` and `/ready` work so far. There is no call logic or AI
-logic yet. See [docs/architecture.md](docs/architecture.md) for the layers.
+It is a multi-tenant product: one platform answers calls for many businesses (clinics, real
+estate, restaurants, others). Each business has its own phone numbers, agent and data.
+- **Super admin dashboard** (`/admin`): clients, numbers, prompts and templates, plans, usage
+  and costs, live calls, system health, audit log.
+- **Client dashboard** (`/app`): calls with recordings and transcripts, appointments, contacts,
+  analytics, Agent settings, notifications and webhooks, team, billing.
+
+See [docs/platform.md](docs/platform.md) for how the platform works,
+[docs/architecture.md](docs/architecture.md) for the layers and [PLAN.md](PLAN.md) for the plan
+and progress log.
 
 ## Project layout
 
@@ -18,14 +26,14 @@ app/
   events/      after-call events on Redis Streams
   pipeline/    LiveKit Agents voice loop (VAD -> STT -> LLM -> TTS)
   providers/   carrier adapters (Exotel, Twilio)
-  workers/     ARQ background jobs
+  services/    platform services (auth, agents, prompt builder, storage, webhooks, after-call)
+  workers/     ARQ background jobs (after-call processing, webhooks, rescue jobs)
 docker/        Dockerfile and Caddyfile
-docs/          architecture notes
-model_server/  notes for the separate GPU server
+docs/          architecture and platform notes
+model_server/  the separate GPU server (STT, LLM, TTS)
+web/           the dashboards (Next.js, TypeScript); end-to-end tests in web/e2e
 tests/
 ```
-
-Most modules are empty stubs for now.
 
 ## Endpoints
 

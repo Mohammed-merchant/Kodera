@@ -113,3 +113,91 @@ The seed creates:
 
 Tests: `uv run pytest`. The Postgres row-level-security tests run when `TEST_POSTGRES_URL`
 points at an empty database (see `tests/test_rls_postgres.py`).
+
+## The agent of a client
+
+Calls get a prompt built in layers (`app/services/prompt_builder.py`):
+
+1. the platform base prompt (super admin, Prompts & templates)
+2. the industry template (clinic, real estate, restaurant, other)
+3. the rules of the actions the client switched on (book, take messages, capture leads,
+   ask for a person)
+4. the client's own layer, fenced in `<business_instructions>`: instructions, tone, FAQs,
+   facts, knowledge files, hand-over rules
+5. the calendar and the time, last, so the start of the prompt stays the same between calls
+   (prompt cache)
+
+Client text is checked on save: instructions that try to override the rules, reveal the prompt
+or ask callers for OTPs, card numbers or PINs are refused. The client edits and tests all this
+in Agent settings (`/app/agent`):
+- **Preview** shows what the agent is told, without the platform layer.
+- **Playground** chats with the draft. Tools run dry, so nothing is booked; it needs the GPU
+  server.
+
+Publishing makes a version live from the next call; any version can be rolled back.
+
+The clinic template is special: until the super admin publishes a clinic version, clinic calls
+use the original, tested receptionist prompt unchanged.
+
+Modes at call start:
+- **Paused** (client switch), or **over the plan's minutes with hard block**: the agent only
+  takes messages.
+- **More calls at once than the plan allows** (needs Redis): a short busy message, then the call
+  ends.
+
+## After each call
+
+When a call is saved, the worker (`app/workers/tasks.py`) runs `app/services/after_call.py`:
+1. **Cost estimate**: `RATE_*_PER_MIN`.
+2. **AI summary**: one LLM request for the summary, sentiment, caller name, intent and tags.
+3. **Usage**: the call's day is recomputed into `usage_daily`. When the soft-warning share of
+   the plan is passed (80% by default), the owners get one e-mail that month.
+4. **Notifications**: e-mail notifications and webhooks for `call.completed`, `call.missed`,
+   `appointment.booked`, `lead.captured` and `message.taken`.
+
+If the GPU server is off, the summary and the events wait. A job every 5 minutes retries calls
+of the last day; after a day the events go out without a summary.
+
+**E-mail**: set `SMTP_*` in `.env`. Without `SMTP_HOST`, e-mails are only logged.
+
+## Webhooks (for client developers)
+
+The client adds an https URL in Notifications & integrations and copies the signing secret,
+which is shown once. Each event is a POST of JSON:
+
+```json
+{"id": 123, "event": "lead.captured", "created_at": "...", "data": {"call_id": 9, "from": "+91...",
+ "outcome": "lead", "summary": "...", "sentiment": "positive", "details": {...}}}
+```
+
+Headers: `X-Kodera-Event`, `X-Kodera-Delivery`, and
+`X-Kodera-Signature: t=<unix seconds>,v1=<hex>`, where `v1` is HMAC-SHA256 of `"<t>." + body`
+with the secret. Check the signature and reject old timestamps.
+
+Delivery rules:
+- **Retries**: an answer other than 2xx is retried after 1 min, 5 min, 30 min, 2 h and 6 h.
+- **Given up at once**: 400 and 410.
+- **No redirects** are followed.
+- **Private, loopback and link-local addresses are refused** (checked again at each delivery).
+
+Webhook secrets are derived from `AUTH_SECRET`, so changing it changes them.
+
+## Recordings and files
+
+Stored under `STORAGE_DIR` (the `app_storage` volume in Docker). They are served only through
+`/api/v1/media/...` links:
+- signed, and valid for 15 minutes
+- support seeking (Range)
+- issued only to the call's own client
+
+Recordings are stereo: the caller on the left, the agent on the right.
+
+## Dashboards and end-to-end tests
+
+```bash
+cd web && npm install && npm run dev          # http://localhost:3000 (API on :8000)
+npm run e2e                                   # needs the API with the seed data and the dev server
+```
+
+The end-to-end tests (`web/e2e`, Playwright) sign in as the seeded accounts and walk through
+both dashboards. They change demo data (drafts, versions, notes): run them on a local database.

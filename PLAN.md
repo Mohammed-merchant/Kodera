@@ -711,3 +711,56 @@ Each phase ends with: run, test, fix, a summary to you, then **wait for "continu
   development PC.
 - **Voice choice is not offered**: the TTS server uses one voice for now.
 - **Not yet tested on a real phone call**: someone has to call in.
+
+### Phase 7: after-call work, notifications, polish (done)
+
+**Delivered**
+- **After each call** (`app/services/after_call.py`, run by the ARQ worker):
+  - cost estimate from `RATE_*_PER_MIN`
+  - AI summary (one JSON LLM request: summary, sentiment, caller name, intent, tags)
+  - `usage_daily` roll-up, plus a nightly recompute of yesterday
+  - one soft-warning e-mail a month when minutes pass the plan's share
+  - e-mail notifications and webhooks
+
+  A "call.processed" event makes it idempotent. A rescue job every 5 minutes retries calls whose
+  event was lost or whose summary waited for the GPU server.
+- **E-mail over SMTP** (`SMTP_*`). Without a host, e-mails are only logged as before.
+- **Webhooks**:
+  - signed with HMAC-SHA256, header `t=…,v1=…`
+  - retried for about 8 hours
+  - delivery log
+  - https only, and private / loopback / link-local addresses refused (also at delivery time)
+
+  The secret is shown once and never stored: it is derived from `AUTH_SECRET` and a nonce.
+- **Integrations page (client)**: e-mail notifications (addresses, events), webhooks (add, copy
+  secret, test, on/off, log, remove). SMS, WhatsApp, Google Calendar and CRM are shown as
+  "Coming soon".
+- **End-to-end tests in the repo** (`web/e2e`, `npm run e2e`): super admin wizard and pages, a
+  recorded call, calendar, agent settings (unsafe text refused, preview, publish),
+  notifications and webhooks, tenant isolation and roles, phone layout. 8 tests; two runs in a
+  row pass.
+- **Deployment**: recordings and knowledge files on a named volume (`app_storage`), new
+  settings in `.env.example`, README and docs/platform.md updated (agent layers, after-call
+  work, the webhook format for client developers).
+
+**Verified**
+- Backend: 359 tests pass. The 3 Postgres row-level-security tests pass against a real
+  Postgres.
+- ruff and mypy are clean.
+- Web: tsc, eslint and `next build` are clean, and the contrast check passes.
+- The e2e suite passes against the local stack.
+
+**Different from the plan, and why**
+- **Live updates (SSE) were not built.** The dashboards refresh by polling, which is enough at
+  this size.
+- **The old `/dashboard` is kept, switched off by default.** It still holds the original
+  clinic's Google Sheet / Calendar settings, which the new dashboards do not have yet. It is
+  marked deprecated in `.env.example`.
+- **Usage is rolled up by UTC day**, not by the client's time zone.
+
+**Still needs people or the server**
+- A real phone call per industry: the GPU server and a number on Exotel are needed.
+- An SMTP provider, and real cost rates from the first bills.
+- Docker images were not built on the development PC (no Docker there).
+- On the server: create the `app_rw` role and set `AUTH_SECRET` (docs/platform.md) before
+  deploying.

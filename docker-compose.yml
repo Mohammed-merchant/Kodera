@@ -12,6 +12,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    volumes:
+      # Call recordings and knowledge files (STORAGE_DIR=data/storage, relative to /app).
+      - app_storage:/app/data/storage
     expose:
       - "8000"
     ports:
@@ -134,6 +137,7 @@ services:
       retries: 3
 
 volumes:
+  app_storage:
   postgres_data:
   redis_data:
   caddy_data:

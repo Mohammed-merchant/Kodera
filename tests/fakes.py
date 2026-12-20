@@ -41,6 +41,11 @@ class RecorderRedis:
         self.hashes: dict[str, dict[str, str]] = {}
         self.lists: dict[str, list[str]] = {}
         self.plain: dict[str, str] = {}
+        self.stream: list[dict[str, Any]] = []
+
+    async def xadd(self, name: str, fields: dict[str, Any], **_: Any) -> str:
+        self.stream.append({"stream": name, **fields})
+        return f"{len(self.stream)}-0"
 
     # hashes
     async def hset(
