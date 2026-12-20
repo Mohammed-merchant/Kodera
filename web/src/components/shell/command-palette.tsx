@@ -74,6 +74,8 @@ export function CommandPalette({
       onOpenChange={setOpen}
       label="Search or jump to"
       shouldFilter={true}
+      // Plain substring matching: "sky" finds Skyline Realty, not every item with an s, k and y.
+      filter={(value, search) => (value.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0)}
       overlayClassName="fixed inset-0 z-40 bg-overlay"
       contentClassName="fixed left-1/2 top-[14vh] z-50 w-[min(640px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface shadow-float"
     >

@@ -79,7 +79,7 @@ export default function TemplatesPage() {
   return (
     <>
       <PageHeader title="Prompts & templates" description="The rules every agent follows (base prompt) and the starting point for each industry." />
-      <Tabs value={tab} onValueChange={setTab} aria-label="Prompt" className="mb-4"
+      <Tabs value={tab} onValueChange={setTab} aria-label="Which prompt" className="mb-4"
         items={[{ value: "base", label: "Base prompt" }, ...q.data.templates.map((t) => ({ value: t.key, label: t.name }))]} />
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <Panel title={tab === "base" ? "Base prompt" : tpl?.name} description={tab === "base" ? "Safety, call etiquette, never invent facts. Above every client's instructions." : tpl?.description}>

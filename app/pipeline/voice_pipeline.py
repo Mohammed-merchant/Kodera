@@ -29,6 +29,7 @@ from app.business.call_flush import flush_call
 from app.core import metrics
 from app.core.config import Settings
 from app.db.rls import rls_tenant
+from app.pipeline import control as call_control
 from app.pipeline import greeting as greeting_audio
 from app.pipeline.call_recorder import CallRecorder
 from app.pipeline.prompts import build_greeting, build_system_prompt, language_rule
@@ -599,6 +600,8 @@ async def run_call(
 
     reader = asyncio.create_task(read_phone())
     watcher = asyncio.create_task(watch_gpu())
+    # The dashboard's "End call" (app/pipeline/control.py).
+    controller = asyncio.create_task(call_control.listen(redis, call_sid, finish))
     try:
         metrics.gauge_add("calls_active", 1)
         async with asyncio.timeout(settings.max_call_seconds):
@@ -620,6 +623,7 @@ async def run_call(
         reason = "agent error"
     finally:
         watcher.cancel()
+        controller.cancel()
         if gpu_down:
             reason = "gpu unavailable"
             log.error("gpu_server_unreachable", call_sid=call_sid, url=settings.llm_base_url)

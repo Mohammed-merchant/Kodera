@@ -1,10 +1,9 @@
-// Regenerates src/lib/api/schema.d.ts from the running FastAPI's OpenAPI document.
-// API_ORIGIN defaults to the local dev server. Works the same on Windows and Unix.
+// Regenerates src/lib/api/schema.d.ts from the API's OpenAPI document.
+//   npm run gen:api                       from the running API (API_ORIGIN, default 127.0.0.1:8000)
+//   OPENAPI_FILE=openapi.json npm run gen:api   from a file (no server needed; see README)
 import { execFileSync } from "node:child_process";
 
-const origin = process.env.API_ORIGIN ?? "http://127.0.0.1:8000";
-execFileSync(
-  process.execPath,
-  ["node_modules/openapi-typescript/bin/cli.js", `${origin}/api/v1/openapi.json`, "-o", "src/lib/api/schema.d.ts"],
-  { stdio: "inherit" },
-);
+const source = process.env.OPENAPI_FILE ?? `${process.env.API_ORIGIN ?? "http://127.0.0.1:8000"}/api/v1/openapi.json`;
+execFileSync(process.execPath, ["node_modules/openapi-typescript/bin/cli.js", source, "-o", "src/lib/api/schema.d.ts"], {
+  stdio: "inherit",
+});

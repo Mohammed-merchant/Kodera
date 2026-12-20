@@ -23,6 +23,17 @@ from app.core.config import Settings
 SESSION_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$")
 
 
+ACTIONS = ("book_appointment", "take_message", "capture_lead", "transfer_to_human", "send_followup")
+Action = Literal[
+    "book_appointment", "take_message", "capture_lead", "transfer_to_human", "send_followup"
+]
+
+
+class FAQ(BaseModel):
+    q: str = Field(min_length=2, max_length=300)
+    a: str = Field(min_length=1, max_length=1000)
+
+
 class AgentConfig(BaseModel):
     """Every field is optional: None (or absent) = keep the .env value."""
 
@@ -50,6 +61,18 @@ class AgentConfig(BaseModel):
     turn_wait_seconds: float | None = Field(None, ge=0.1, le=2.0)
     idle_seconds: int | None = Field(None, ge=10, le=300)
     noise_suppression: bool | None = None
+    # --- the client's own layer of the prompt (PLAN.md 4.1) ---
+    template: str | None = Field(None, max_length=40)  # industry template key
+    instructions: str | None = Field(None, max_length=6000)  # plain language, the main field
+    languages: list[Literal["en", "hi", "gu"]] | None = None
+    voice: str | None = Field(None, max_length=40)
+    faqs: list[FAQ] | None = Field(None, max_length=50)
+    actions: list[Action] | None = None
+    transfer_number: str | None = Field(None, max_length=32)
+    escalation_rules: list[str] | None = Field(None, max_length=20)
+    fallback: Literal["take_message", "transfer", "end_politely"] | None = None
+    max_call_seconds: int | None = Field(None, ge=60, le=1800)
+    recording: bool | None = None
 
     @field_validator("open_days")
     @classmethod
@@ -86,7 +109,9 @@ class AgentConfig(BaseModel):
 
 CLIENT_FIELDS = frozenset({
     "agent_name", "business_name", "contact_person", "greeting", "address", "pricing",
-    "knowledge", "open_days", "sessions", "slot_minutes", "timezone",
+    "knowledge", "open_days", "sessions", "slot_minutes", "timezone", "template",
+    "instructions", "languages", "voice", "faqs", "actions", "transfer_number",
+    "escalation_rules", "fallback", "max_call_seconds", "recording", "tone",
 })  # fmt: skip
 ALL_FIELDS = frozenset(AgentConfig.model_fields)
 

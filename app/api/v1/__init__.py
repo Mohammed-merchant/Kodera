@@ -10,7 +10,7 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app import __version__
-from app.api.v1 import admin, admin_platform, auth, errors, tenant
+from app.api.v1 import admin, admin_platform, admin_tenants, auth, errors, tenant
 from app.api.v1.deps import Principal
 from app.core.config import get_settings
 
@@ -30,6 +30,7 @@ def build() -> FastAPI:
     api.include_router(auth.router)
     api.include_router(admin.router)
     api.include_router(admin_platform.router)
+    api.include_router(admin_tenants.router)
     api.include_router(tenant.router)
 
     open_docs = get_settings().app_env != "production"
