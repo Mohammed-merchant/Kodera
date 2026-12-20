@@ -175,6 +175,7 @@ def apply(settings: Settings, raw: dict[str, Any] | None) -> Settings:
         "turn_wait_seconds": "agent_turn_wait_seconds",
         "idle_seconds": "agent_idle_seconds",
         "noise_suppression": "noise_suppression",
+        "max_call_seconds": "max_call_seconds",
     }
     for key, field in simple.items():
         value = getattr(cfg, key)

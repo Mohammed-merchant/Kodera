@@ -630,3 +630,84 @@ Each phase ends with: run, test, fix, a summary to you, then **wait for "continu
   out also clears the `kd_csrf` cookie, which the route guard uses as its "has a session" hint.
 - **Server memory**: the dashboards add up to 192 MB on the 2 GB server. Total limits are now
   about 1.4 GB; watch memory after the first deploy.
+
+### Phase 4: super admin dashboard (done)
+
+**Delivered**
+- **Pages**: overview, clients (list, a 6-step setup wizard, a detail page with overview /
+  agent / users / usage / billing / logs), phone numbers, live calls (end a call, live
+  transcript), prompts and templates (versions, publish), plans, usage and costs (CSV
+  statement), system health, flags and settings, audit log, team.
+- **Agent versions** (`app/services/agents.py`): draft, publish (one live), rollback (republished
+  as a new version), diff. Guardrails refuse text that tells the agent to ignore its rules,
+  reveal its prompt or ask for OTPs, card numbers or PINs.
+- **Live control**: "End call" is published on Redis (`call:{sid}:control`), and the running
+  call hangs up.
+- **Per-client plan overrides** (minutes, concurrent calls, soft warning, hard block).
+
+### Phase 5: client dashboard (done)
+
+**Delivered**
+- **Home**: the agent on air / paused switch, today's numbers, trend, minutes, sentiment, live
+  feed.
+- **Calls**: a recording player (split waveform: caller and agent) with the transcript in sync.
+  Click a line to seek. Mark as reviewed.
+- **Other pages**:
+  - appointments (day / week / month / list)
+  - contacts pipeline with notes
+  - analytics (peak hours, top questions, missed-call reasons, conversion)
+  - team, billing, account
+- **Recordings and exports**: recordings are served only through signed links that expire in
+  15 minutes and support seeking (Range). CSV exports of calls and contacts.
+
+**Known limits**
+- The appointments calendar groups bookings by the browser's date, not the client's time zone.
+
+### Phase 6: agent builder (done)
+
+**Delivered**
+- **Prompt builder** (`app/services/prompt_builder.py`), in layers:
+  1. platform base prompt (super admin)
+  2. industry template
+  3. rules of the enabled actions
+  4. the client's layer, fenced in `<business_instructions>`: instructions, tone, FAQs, facts,
+     knowledge files, hand-over rules
+  5. live calendar and time, last, so the start of the prompt stays cacheable
+
+  The clinic template keeps the original, tested prompt byte for byte until a clinic version is
+  published.
+- **Built-in templates**: clinic, real estate, restaurant, other. Each has its own role, actions,
+  greeting, speech-recognition hints and guard rules. Only the clinic keeps the medical-advice
+  guard.
+- **Calls use it**:
+  - The agent gets only the tools of the client's actions. New tools: `take_message`,
+    `capture_lead`, `request_callback`.
+  - **Modes**:
+    - paused, or over a hard minute limit: messages only;
+    - over the plan's concurrent calls: a polite busy line, then hang up.
+  - Stereo recordings (caller left, agent right) when recording is on, with a spoken notice.
+  - The call row stores the agent version, the recording and every tool use (argument names
+    only). Messages and lead details become notes on the caller's contact, and the call's
+    outcome becomes "lead" or "message".
+- **Agent settings page (client)** has these tabs:
+  - Behaviour: business type, instructions with a character and token count, examples,
+    greeting, tone
+  - Knowledge: FAQs, facts, knowledge files
+  - Hours and languages: hours, languages, longest call, recording
+  - Actions: actions, fallback, team number, hand-over rules
+  - Test: preview of what the agent is told, and a typed playground where tools run dry
+  - Versions: compare and roll back
+
+  Clients edit only their fields. Developer-only fields (full prompt override, model limits) are
+  kept unchanged and hidden.
+- **Prompts page (admin)**: shows the built-in text of each template. It warns that publishing a
+  clinic version replaces the original clinic prompt.
+
+**Different from the plan, and why**
+- **Knowledge files are .txt, .md or .csv** (up to 1 MB, 20 files), sent as the raw request
+  body. PDF needs `pypdf` and multipart upload needs `python-multipart`; neither is installed
+  yet. Knowledge text is placed in the prompt, capped at 12,000 characters (no retrieval yet).
+- **The playground answers 503 when the GPU server is off.** That is the case on the
+  development PC.
+- **Voice choice is not offered**: the TTS server uses one voice for now.
+- **Not yet tested on a real phone call**: someone has to call in.

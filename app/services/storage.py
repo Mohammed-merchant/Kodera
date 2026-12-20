@@ -41,6 +41,13 @@ def put(settings: Settings, key: str, data: bytes) -> int:
     return len(data)
 
 
+def delete(settings: Settings, key: str) -> None:
+    try:
+        path_for(settings, key).unlink(missing_ok=True)
+    except ValueError:
+        return
+
+
 def exists(settings: Settings, key: str) -> bool:
     try:
         return path_for(settings, key).is_file()

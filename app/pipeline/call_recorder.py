@@ -53,6 +53,7 @@ class CallRecorder:
         self.booked = False
         self.cancelled = False
         self.checked = False  # did the agent look at the schedule yet?
+        self.medical_guard = True  # block medical advice (clinic template only)
         self.caller_words: set[str] = set()  # what the caller said, to check names
         self._queue: asyncio.Queue[tuple[str, Callable[[], Awaitable[Any]]]] = asyncio.Queue()
         self._worker: asyncio.Task[None] | None = None

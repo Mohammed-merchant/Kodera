@@ -138,7 +138,8 @@ class _Segment:
 class ExotelAudioOutput(io.AudioOutput):
     """Agent audio to Exotel, sent in valid chunks at about real-time speed."""
 
-    def __init__(self, send_json: SendJson, stream_sid: str) -> None:
+    def __init__(self, send_json: SendJson, stream_sid: str, tap: Any = None) -> None:
+        self._tap = tap  # call recording (app/pipeline/recording.py), or None
         super().__init__(
             label="ExotelOutput",
             capabilities=io.AudioOutputCapabilities(pause=False),
@@ -246,6 +247,8 @@ class ExotelAudioOutput(io.AudioOutput):
                     self.on_playback_started(created_at=time.time())
                 self._clock = start + seconds
                 seg.sent_seconds += seconds
+                if self._tap is not None:
+                    self._tap.agent(chunk, start)
                 await self._send_json(
                     {
                         "event": "media",
@@ -279,11 +282,13 @@ class ExotelSocket:
         stream_sid: str,
         denoiser: Denoiser | None = None,
         gate: VoiceGate | None = None,
+        tap: Any = None,
     ) -> None:
         self.ws = ws
         self.stream_sid = stream_sid
+        self.tap = tap
         self.audio_input = ExotelAudioInput(denoiser, gate)
-        self.audio_output = ExotelAudioOutput(self.send_json, stream_sid)
+        self.audio_output = ExotelAudioOutput(self.send_json, stream_sid, tap)
         self._send_lock = asyncio.Lock()
         self.end_reason = "call ended"
 
@@ -308,6 +313,8 @@ class ExotelSocket:
                     media = message.get("media") or {}
                     audio = exotel_provider.decode_audio(str(media.get("payload", "")))
                     if audio:
+                        if self.tap is not None:
+                            self.tap.caller(audio)
                         self.audio_input.push(audio)
                 elif event == "stop":
                     self.end_reason = "call ended"

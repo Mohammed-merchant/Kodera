@@ -9,6 +9,7 @@ import functools
 import inspect
 import json
 import re
+import time
 from datetime import datetime
 from typing import Any
 
@@ -47,6 +48,7 @@ def build_tools(
     call_sid: str,
     recorder: Any = None,
     backend: BookingBackend | None = None,
+    allowed: tuple[str, ...] | None = None,
 ) -> list[Any]:
     """The tools as LiveKit function tools. Each returns JSON text for the model to read."""
     # Imported here so the rest of the app does not load LiveKit.
@@ -94,7 +96,16 @@ def build_tools(
                 extra = set(kwargs) - allowed
                 if extra:
                     log.warning("tool_extra_arguments", tool=fn.__name__, ignored=sorted(extra))
+                began = time.monotonic()
                 result = await fn(*args, **{k: v for k, v in kwargs.items() if k in allowed})
+                if recorder is not None:  # the tool log (saved with the call; values not kept)
+                    await recorder.add_event(
+                        "tool",
+                        tool=fn.__name__,
+                        ok=bool(result.get("ok", True)),
+                        arguments=sorted(k for k in kwargs if k in allowed),
+                        duration_ms=round((time.monotonic() - began) * 1000),
+                    )
             except Exception:
                 log.exception("appointment_tool_failed", tool=fn.__name__, call_sid=call_sid)
                 result = bad(
@@ -106,9 +117,7 @@ def build_tools(
         return function_tool(wrapper)
 
     @guarded
-    async def check_available_slots(
-        date: str, time: str = "", doctor: str = ""
-    ) -> dict[str, Any]:
+    async def check_available_slots(date: str, time: str = "", doctor: str = "") -> dict[str, Any]:
         """Look up ALL the free appointment times of one day, or check one specific time.
 
         Args:
@@ -153,8 +162,13 @@ def build_tools(
             else:
                 answer = f"{label} on {day:%A} is NOT free. Nearest free times: {', '.join(near)}."
             # A short, plain answer first: small models misread long lists.
-            result = {"ok": True, "date": day.isoformat(), "time": f"{clock:%H:%M}",
-                      "time_is_free": wanted in free, "answer": answer}  # fmt: skip
+            result = {
+                "ok": True,
+                "date": day.isoformat(),
+                "time": f"{clock:%H:%M}",
+                "time_is_free": wanted in free,
+                "answer": answer,
+            }
         return result
 
     async def book_one(
@@ -305,10 +319,72 @@ def build_tools(
         said = [appts.speak_slot(when, sched) for when in mine]
         return {"ok": True, "appointments": said or "none"}  # "none" reads better than []
 
-    return [
-        check_available_slots,
-        book_appointment,
-        book_appointments,
-        cancel_appointment,
-        my_appointments,
-    ]
+    @guarded
+    async def take_message(name: str, message: str) -> dict[str, Any]:
+        """Take a message for the team, who will call the caller back.
+
+        Args:
+            name: The caller's name, as they said it.
+            message: What they want, in a few words.
+        """
+        if not message.strip():
+            return bad("Ask what the message is.")
+        if recorder is not None:
+            await recorder.add_event(
+                "message", ok=True, name=name.strip()[:100], message=message.strip()[:500]
+            )
+        return {"ok": True, "message": "Message saved. Tell the caller the team will call back."}
+
+    @guarded
+    async def capture_lead(
+        name: str, interest: str, budget: str = "", timing: str = ""
+    ) -> dict[str, Any]:
+        """Save an interested caller so the team can follow up.
+
+        Args:
+            name: The caller's name, as they said it.
+            interest: What they want (for example 2 BHK in Powai, catering for 30).
+            budget: Optional, the budget they said.
+            timing: Optional, when they need it.
+        """
+        if recorder is not None:
+            await recorder.add_event(
+                "lead",
+                ok=True,
+                name=name.strip()[:100],
+                interest=interest.strip()[:300],
+                budget=budget.strip()[:60],
+                timing=timing.strip()[:60],
+            )
+        return {"ok": True, "message": "Saved. Tell the caller the team will follow up."}
+
+    @guarded
+    async def request_callback(name: str, reason: str) -> dict[str, Any]:
+        """The caller wants to speak to a person: ask the team to call back.
+
+        Args:
+            name: The caller's name.
+            reason: Why they want a person.
+        """
+        if recorder is not None:
+            await recorder.add_event(
+                "message",
+                ok=True,
+                name=name.strip()[:100],
+                message=f"Wants a person: {reason.strip()[:400]}",
+            )
+        return {"ok": True, "message": "A team member will call back shortly. Tell the caller so."}
+
+    every = {
+        "check_available_slots": check_available_slots,
+        "book_appointment": book_appointment,
+        "book_appointments": book_appointments,
+        "cancel_appointment": cancel_appointment,
+        "my_appointments": my_appointments,
+        "take_message": take_message,
+        "capture_lead": capture_lead,
+        "request_callback": request_callback,
+    }
+    # No list: the original clinic set (new actions only when a client enables them).
+    names = allowed if allowed is not None else tuple(list(every)[:5])
+    return [every[n] for n in dict.fromkeys(names) if n in every]

@@ -33,6 +33,8 @@ from app.pipeline import control as call_control
 from app.pipeline import greeting as greeting_audio
 from app.pipeline.call_recorder import CallRecorder
 from app.pipeline.prompts import build_greeting, build_system_prompt, language_rule
+from app.pipeline.recording import CallTap
+from app.services import prompt_builder
 
 log = structlog.get_logger(__name__)
 
@@ -147,9 +149,7 @@ _NOT_NAMES = {"Calling", "Feeling", "Not", "Having", "Doctor", "Dr", "Okay", "Fi
 
 
 # Hindi "मेरा नाम X है" and Gujarati "મારું નામ X છે" (speech-to-text also writes नम for नाम).
-_NAME_RE_HI_GU = re.compile(
-    r"(?:मेरा\s+(?:नाम|नम)|મારું\s+નામ)\s+((?:\S+\s+){0,2}?\S+)\s+(?:है|हैं|છે)"
-)
+_NAME_RE_HI_GU = re.compile(r"(?:मेरा\s+(?:नाम|नम)|મારું\s+નામ)\s+((?:\S+\s+){0,2}?\S+)\s+(?:है|हैं|છે)")
 
 
 def caller_name(texts: list[str]) -> str | None:
@@ -401,26 +401,66 @@ def _seconds_to_ms(value: Any) -> int | None:
     return round(value * 1000) if isinstance(value, int | float) else None
 
 
-def _instructions(
-    settings: Settings, config: dict[str, Any], doctors: list[Any], language: str | None
-) -> str:
-    """The system prompt: the built-in receptionist prompt plus the client's tone, facts and
-    instructions, or the developers' full replacement prompt for this client."""
-    now = schedule_from_settings(settings).now()
-    base = build_system_prompt(settings, now, [d.describe() for d in doctors])
-    override = agent_config.clean(config).system_prompt_override
-    if override and override.strip():
-        from app.business.appointments import describe_hours
-        from app.pipeline.prompts import _calendar, _clock_hour
+BUSY_LINE = "Sorry, all our lines are busy right now. Please call again in a few minutes. Goodbye."
 
-        base = agent_config.render_override(override, {
-            "agent": settings.agent_name, "business": settings.clinic_name,
-            "calendar": _calendar(settings, now), "today": f"{now:%A} {now.day} {now:%B %Y}",
-            "now": f"between {_clock_hour(now.hour)} and {_clock_hour(now.hour + 1)}",
-            "address": settings.clinic_address, "pricing": settings.clinic_fees,
-            "hours": describe_hours(schedule_from_settings(settings), settings),
-        })  # fmt: skip
-    return base + agent_config.prompt_addendum(config) + language_rule(language)
+
+async def _call_mode(
+    factory: async_sessionmaker[AsyncSession], redis: Redis, tenant: Any
+) -> tuple[str, bool]:
+    """("normal" | "messages_only" | "busy", whether a line was counted). Paused agents and
+    clients over a hard minute limit only take messages; over the concurrent-call limit the
+    caller is told the lines are busy. Any lookup problem lets the call through as normal."""
+    from app.db.models import Tenant
+    from app.services import usage
+
+    if tenant.agent_status == "paused":
+        return "messages_only", False
+    try:
+        async with asyncio.timeout(0.5):
+            async with factory() as session:
+                row = await session.get(Tenant, tenant.id)
+                if row is None:
+                    return "normal", False
+                limits = await usage.limits_for(session, row)
+                used = await usage.minutes_used(session, tenant.id)
+    except Exception:
+        return "normal", False
+    over = limits.hard_block and limits.included_minutes and used >= limits.included_minutes
+    mode = "messages_only" if over else "normal"
+    try:
+        key = f"lines:{tenant.id}"
+        busy = int(await redis.incr(key))
+        await redis.expire(key, 3600)
+    except Exception:
+        return mode, False
+    if busy > limits.max_concurrent_calls:
+        await _release_line(redis, tenant.id)
+        return "busy", False
+    return mode, True
+
+
+async def _release_line(redis: Redis, tenant_id: int) -> None:
+    with contextlib.suppress(Exception):
+        await redis.decr(f"lines:{tenant_id}")
+
+
+async def _save_recording(
+    redis: Redis, recorder: Any, settings: Settings, tenant_id: int, call_sid: str, tap: Any
+) -> None:
+    """Write the stereo recording and note its key on the call (saved with it by flush_call)."""
+    from app.services import storage
+
+    try:
+        data, ms = tap.wav()
+        if not data:
+            return
+        key = f"t{tenant_id}/recordings/{re.sub(r'[^A-Za-z0-9_-]', '', call_sid)[:64]}.wav"
+        await asyncio.to_thread(storage.put, settings, key, data)
+        await redis.hset(  # type: ignore[misc]
+            recorder.meta_key, mapping={"recording_key": key, "recording_ms": str(ms)}
+        )
+    except Exception:
+        log.exception("recording_save_failed", call_sid=call_sid)
 
 
 async def run_call(
@@ -446,6 +486,11 @@ async def run_call(
     tenants.current_tenant.set(tenant.id)  # every booking query of this call uses it
     rls_tenant.set(tenant.id)  # Postgres row-level security for this call (app/db/rls.py)
     settings = agent_config.apply(settings, tenant.agent_config)
+    # The client's agent (PLAN.md 4.2): prompt layers, actions, mode (paused, over the limit).
+    cfg = agent_config.clean(tenant.agent_config)
+    layers = await tenants.prompt_layers(session_factory)
+    template_key = prompt_builder.template_for(cfg, tenant.industry)
+    mode, counted = await _call_mode(session_factory, redis, tenant)
     # Checked while the session is being built, so it adds no waiting before the greeting.
     gpu_check = asyncio.create_task(gpu_server_reachable(settings))
 
@@ -466,7 +511,21 @@ async def run_call(
     # The doctors (cached list: no wait at the start of the call), for the prompt and, if set,
     # the greeting.
     doctors = await hms_doctors(settings)
-    greeting = build_greeting(settings, language, greeting_doctors(settings, doctors))
+    compiled = prompt_builder.build(
+        settings, cfg, template_key, layers, schedule_from_settings(settings).now(),
+        doctors=[d.describe() for d in doctors],
+        knowledge=await tenants.knowledge_text(session_factory, tenant.id),
+        mode="messages_only" if mode == "messages_only" else "normal",
+    )  # fmt: skip
+    legacy = template_key == "clinic" and not layers.templates.get("clinic")
+    if mode == "busy":
+        greeting = BUSY_LINE
+    elif legacy:  # the original clinic greeting (languages, doctors), plus the recording notice
+        greeting = build_greeting(settings, language, greeting_doctors(settings, doctors))
+        if cfg.recording:
+            greeting = "This call may be recorded. " + greeting
+    else:
+        greeting = compiled.greeting
     greeting_pcm = greeting_audio.cached_greeting(greeting)
     if greeting_pcm is None:  # e.g. the doctor list changed: spoken live now, ready next call
         _remember = asyncio.create_task(greeting_audio.remember(settings, greeting))
@@ -476,10 +535,18 @@ async def run_call(
     # The week's free times and the patient list, loaded while the greeting plays, so the
     # "which times are free?" answer skips the slow hospital API. Kept until the call ends.
     _prefetch = asyncio.create_task(prefetch_hms(booking_settings))
+    # An untouched clinic keeps its original five tools; others get exactly their actions.
+    allowed = None if legacy and cfg.actions is None and mode == "normal" else compiled.tools
     tools = build_tools(
         booking_settings, session_factory, caller_number=caller_number, call_sid=call_sid,
-        recorder=recorder,
+        recorder=recorder, allowed=allowed,
     )  # fmt: skip
+    recorder.medical_guard = "no_medical_advice" in compiled.guard_rules
+    if tenant.live_version_id:
+        with contextlib.suppress(Exception):
+            await redis.hset(  # type: ignore[misc]
+                recorder.meta_key, "agent_version_id", str(tenant.live_version_id)
+            )
     # The greeting is spoken with say() and kept out of the history there, so it is put into
     # the history here. Without it the model does not know it already greeted, and answers
     # every "hello" with the greeting again.
@@ -488,12 +555,16 @@ async def run_call(
     agent = _agent_cls()(
         recorder=recorder,
         filler=filler,
-        instructions=_instructions(settings, tenant.agent_config, doctors, language),
+        instructions=compiled.text + language_rule(language),
         chat_ctx=chat_ctx,
         tools=tools,
     )
     session: AgentSession[None] = AgentSession(
-        stt=create_stt(settings, language),
+        stt=create_stt(
+            settings,
+            language,
+            None if legacy else f"Phone call to {settings.clinic_name}. Words: {compiled.stt_hint}",
+        ),
         llm=create_llm(settings),
         tts=create_tts(settings),
         vad=create_vad(),
@@ -517,7 +588,8 @@ async def run_call(
     )
     denoiser = Denoiser(8_000, settings.noise_keep) if settings.noise_suppression else None
     gate = VoiceGate(8_000, settings.voice_gate_margin_db) if settings.voice_gate else None
-    phone = ExotelSocket(ws, stream_sid, denoiser, gate)
+    tap = CallTap() if cfg.recording else None
+    phone = ExotelSocket(ws, stream_sid, denoiser, gate, tap=tap)
     session.input.audio = phone.audio_input
     session.output.audio = phone.audio_output
 
@@ -614,7 +686,11 @@ async def run_call(
                     add_to_chat_ctx=False,
                 )
             else:
-                session.say(greeting, add_to_chat_ctx=False)
+                handle = session.say(greeting, add_to_chat_ctx=False)
+                if mode == "busy":  # say it, then end the call
+                    with contextlib.suppress(Exception):
+                        await handle.wait_for_playout()
+                    finish("busy")
             await ended.wait()
     except TimeoutError:
         reason = "time limit"
@@ -639,5 +715,9 @@ async def run_call(
         metrics.gauge_add("calls_active", -1)
         metrics.inc("calls_total", reason=reason)
         await recorder.finish(reason)
+        if counted:
+            await _release_line(redis, tenant.id)
+        if tap is not None:
+            await _save_recording(redis, recorder, settings, tenant.id, call_sid, tap)
         await flush_call(redis, session_factory, call_sid)
     return reason

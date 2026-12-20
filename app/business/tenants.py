@@ -42,6 +42,9 @@ class CallTenant:
     name: str
     status: str
     agent_config: dict[str, Any] = field(default_factory=dict)
+    industry: str = "clinic"
+    agent_status: str = "live"  # "paused": the agent only takes messages
+    live_version_id: int | None = None
 
 
 DEFAULT = CallTenant(DEFAULT_TENANT_ID, "default", "", "active")
@@ -63,8 +66,69 @@ _cache: tuple[float, dict[str, CallTenant], dict[str, CallTenant], CallTenant] |
 
 def forget() -> None:
     """Call after a tenant, its numbers or its agent config changed (the next call reloads)."""
-    global _cache
+    global _cache, _layers
     _cache = None
+    _layers = None
+    _knowledge.clear()
+
+
+_layers: tuple[float, Any] | None = None
+_knowledge: dict[int, tuple[float, str]] = {}
+
+
+async def prompt_layers(factory: Factory) -> Any:
+    """The published base prompt and industry templates (app/services/prompt_builder.Layers)."""
+    global _layers
+    from app.db.models import BasePromptVersion, IndustryTemplateVersion
+    from app.services.prompt_builder import Layers
+
+    if _layers and time.monotonic() - _layers[0] < CACHE_SECONDS:
+        return _layers[1]
+    try:
+        async with asyncio.timeout(LOOKUP_TIMEOUT):
+            async with factory() as session:
+                base = await session.scalar(
+                    select(BasePromptVersion.body).where(BasePromptVersion.status == "published")
+                )
+                published = IndustryTemplateVersion.status == "published"
+                query = select(IndustryTemplateVersion).where(published)
+                versions = (await session.scalars(query)).all()
+    except Exception as exc:
+        log.warning("prompt_layers_unavailable", error=type(exc).__name__)
+        return Layers()
+    layers = Layers(base=base, templates={
+        v.template_key: {"role_prompt": v.role_prompt, "default_greeting": v.default_greeting,
+                         "default_actions": v.default_actions, "guard_rules": v.guard_rules,
+                         "stt_hints": v.stt_hints, "sample_instructions": v.sample_instructions}
+        for v in versions
+    })  # fmt: skip
+    _layers = (time.monotonic(), layers)
+    return layers
+
+
+async def knowledge_text(factory: Factory, tenant_id: int) -> str:
+    """The client's knowledge files as plain text (ready ones), cached for a minute."""
+    from app.db.models import KnowledgeFile
+
+    hit = _knowledge.get(tenant_id)
+    if hit and time.monotonic() - hit[0] < 60:
+        return hit[1]
+    try:
+        async with asyncio.timeout(LOOKUP_TIMEOUT):
+            async with factory() as session:
+                query = (
+                    select(KnowledgeFile)
+                    .where(KnowledgeFile.tenant_id == tenant_id, KnowledgeFile.status == "ready")
+                    .order_by(KnowledgeFile.id)
+                )
+                rows = (await session.scalars(query)).all()
+    except Exception:
+        return hit[1] if hit else ""
+    text = "\n\n".join(
+        f"[{k.filename}]\n{k.extracted_text.strip()}" for k in rows if k.extracted_text.strip()
+    )
+    _knowledge[tenant_id] = (time.monotonic(), text)
+    return text
 
 
 async def _load(
@@ -79,7 +143,17 @@ async def _load(
             await session.scalars(select(PhoneNumber).where(PhoneNumber.tenant_id.is_not(None)))
         ).all()
     by_id = {
-        t.id: CallTenant(t.id, t.slug, t.name, t.status, dict(t.agent_config or {})) for t in rows
+        t.id: CallTenant(
+            t.id,
+            t.slug,
+            t.name,
+            t.status,
+            dict(t.agent_config or {}),
+            t.industry,
+            t.agent_status,
+            t.live_agent_version_id,
+        )
+        for t in rows
     }
     by_number = {number_key(n.number): by_id[n.tenant_id] for n in nums if n.tenant_id in by_id}
     by_slug = {t.slug: t for t in by_id.values()}
@@ -111,6 +185,7 @@ async def note_caller(
     name: str = "",
     booked: bool = False,
     at: datetime | None = None,
+    note: str = "",
 ) -> None:
     """Every caller becomes (or updates) a lead of the tenant. A booking moves a new lead to
     "converted"; a status staff already set is never overwritten."""
@@ -133,6 +208,8 @@ async def note_caller(
                 lead.name = name.strip()[:100]
             if booked and lead.status in ("new", "contacted", None):
                 lead.status = "converted"
+            if note:  # messages and lead details the agent took on this call
+                lead.notes = ((lead.notes or "").rstrip() + "\n" + note).strip()[-4000:]
             try:
                 await session.commit()
                 return

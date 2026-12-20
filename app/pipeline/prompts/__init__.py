@@ -128,17 +128,15 @@ def _doctor_section(doctors: list[str] | None) -> str:
         "Never invent a doctor.\n"
         "- WHICH DOCTOR: as soon as the caller wants an appointment and has not named a doctor "
         "or specialty, tell them ALL the doctors above in one sentence, each with their "
-        "specialty, and ask which doctor they would like. Example: \"We have Dr. A for "
+        'specialty, and ask which doctor they would like. Example: "We have Dr. A for '
         "Neurology, Dr. B for Pediatrics and Dr. C for Cardiology. Which doctor would you like "
-        "to see?\" If they already said what is wrong (fever, knee pain, a child...), add which "
+        'to see?" If they already said what is wrong (fever, knee pain, a child...), add which '
         "doctor fits it. If they already named a doctor or specialty, do not list the doctors: "
         "go on with that one.\n"
     )
 
 
-def build_system_prompt(
-    settings: Settings, now: datetime, doctors: list[str] | None = None
-) -> str:
+def build_system_prompt(settings: Settings, now: datetime, doctors: list[str] | None = None) -> str:
     sched = schedule_from_settings(settings)
     return SYSTEM_PROMPT.format(
         agent=settings.agent_name,
@@ -205,14 +203,18 @@ def language_rule(language: str | None) -> str:
     picked a language in the phone menu. Empty when there is no menu (the model then follows the
     LANGUAGE rule above)."""
     if language == "en":
-        return ("\nThe caller chose English in the phone menu: answer in English, unless they "
-                "clearly switch to Hindi or Gujarati.")
+        return (
+            "\nThe caller chose English in the phone menu: answer in English, unless they "
+            "clearly switch to Hindi or Gujarati."
+        )
     if language in ("hi", "gu"):
         name = LANGUAGE_NAMES[language]
         script = "Devanagari" if language == "hi" else "Gujarati"
-        return (f"\nThe caller chose {name} in the phone menu: ALWAYS answer in {name}, in "
-                f"{script} script, short and simple, even if they mix in English words. Tool "
-                "arguments stay in English letters and digits.")
+        return (
+            f"\nThe caller chose {name} in the phone menu: ALWAYS answer in {name}, in "
+            f"{script} script, short and simple, even if they mix in English words. Tool "
+            "arguments stay in English letters and digits."
+        )
     return ""
 
 

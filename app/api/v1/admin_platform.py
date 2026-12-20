@@ -25,7 +25,7 @@ from app.db.models import (
     Tenant,
     TranscriptTurn,
 )
-from app.services import audit
+from app.services import audit, prompt_builder
 from app.services.usage import month_start
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -124,9 +124,17 @@ async def prompts(who: Read, factory: Factory) -> dict[str, Any]:
     )
     return {
         "base": [_row(b, "id", "version", "body", "status", "note", "created_at") for b in base],
+        # Rules every template except the original clinic prompt gets (fixed in code; the base
+        # prompt above is added on top of them).
+        "builtin_rules": prompt_builder.BASE_RULES.strip(),
         "templates": [
             {
                 **_row(t, "key", "name", "description", "active"),
+                "builtin": {
+                    k: v
+                    for k, v in prompt_builder.BUILTIN_TEMPLATES.get(t.key, {}).items()
+                    if k != "name"
+                },
                 "versions": [_row(v, *vfields) for v in versions if v.template_key == t.key],
             }
             for t in templates

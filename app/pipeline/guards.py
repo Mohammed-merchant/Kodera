@@ -94,11 +94,12 @@ def _speakable_early(text: str) -> bool:
 
 
 def check_sentence(
-    sentence: str, *, booked: bool, cancelled: bool, checked: bool = True
+    sentence: str, *, booked: bool, cancelled: bool, checked: bool = True, medical: bool = True
 ) -> tuple[str, str | None]:
-    """Return (text to speak, reason it was replaced or None)."""
+    """Return (text to speak, reason it was replaced or None). medical=False for businesses
+    whose template has no "no_medical_advice" rule (a restaurant may say "try the soup")."""
     plain = sentence.strip()
-    if _ADVICE.search(plain):
+    if medical and _ADVICE.search(plain):
         return SAFE_NO_ADVICE, "medical advice"
     if _TOOL_LEAK.search(plain):
         return SAFE_SAY_AGAIN, "a tool call was written as text"
@@ -137,6 +138,7 @@ class ReplyGuard:
             booked=self._recorder.booked,
             cancelled=self._recorder.cancelled,
             checked=getattr(self._recorder, "checked", True),
+            medical=getattr(self._recorder, "medical_guard", True),
         )
         if why:
             # Say the safe sentence once per reply; drop any further bad ones silently.

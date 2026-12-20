@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.business import tenants
-from app.db.models import DEFAULT_TENANT_ID, TranscriptTurn
+from app.db.models import DEFAULT_TENANT_ID, ToolInvocation, TranscriptTurn
 from app.db.repositories.calls import TERMINAL_STATUSES, add_event, upsert_call
 from app.db.rls import rls_tenant
 from app.pipeline.call_recorder import keys
@@ -52,6 +52,10 @@ def summarise(turns: list[dict[str, Any]], events: list[dict[str, Any]]) -> dict
         outcome = "booked"
     elif ("cancel", True) in kinds:
         outcome = "cancelled"
+    elif ("lead", True) in kinds:
+        outcome = "lead"
+    elif ("message", True) in kinds:
+        outcome = "message"
     elif any(t["role"] == "caller" for t in turns):
         outcome = "info"
     else:
@@ -101,15 +105,19 @@ async def _flush(redis: Redis, factory: async_sessionmaker[AsyncSession], call_s
         ended = _parse(meta.get("ended_at")) or now
 
         async with factory() as session:
-            call_id = await _write(session, call_sid, meta, turns, summary, started, ended)
+            call_id = await _write(session, call_sid, meta, turns, events, summary, started, ended)
             await session.commit()
         if call_id is not None:  # first save of this call: the caller becomes a lead
-            names = [str(e.get("patient") or "") for e in events if e.get("kind") == "booking"]
+            names = [
+                str(e.get("patient") or e.get("name") or "")
+                for e in events
+                if e.get("kind") in ("booking", "lead", "message")
+            ]
             try:
                 await tenants.note_caller(
                     factory, _tenant(meta), phone=meta.get("caller") or "", call_id=call_id,
                     name=next((n for n in names if n), ""),
-                    booked=summary["outcome"] == "booked", at=started,
+                    booked=summary["outcome"] == "booked", at=started, note=_notes(events, started),
                 )  # fmt: skip
             except Exception:  # a lead is a nice-to-have: never keep the call in Redis for it
                 log.exception("lead_save_failed", call_sid=call_sid)
@@ -129,6 +137,7 @@ async def _write(
     call_sid: str,
     meta: dict[str, str],
     turns: list[dict[str, Any]],
+    events: list[dict[str, Any]],
     summary: dict[str, Any],
     started: datetime,
     ended: datetime,
@@ -155,6 +164,26 @@ async def _write(
     call.turn_count = summary["turns"]
     call.avg_response_ms = summary["avg_response_ms"]
     call.end_reason = (meta.get("reason") or "")[:40] or None
+    if _int(meta.get("agent_version_id")) is not None:
+        call.agent_version_id = _int(meta.get("agent_version_id"))
+    if meta.get("recording_key"):
+        call.recording_key = meta["recording_key"][:300]
+        call.recording_duration_ms = _int(meta.get("recording_ms"))
+    for e in events:
+        if e.get("kind") != "tool":
+            continue
+        session.add(
+            ToolInvocation(
+                tenant_id=call.tenant_id,
+                call_id=call.id,
+                tool=str(e.get("tool") or "")[:60],
+                # Only the argument names: what the caller said stays in the transcript.
+                arguments={"names": [str(a) for a in e.get("arguments") or []][:20]},
+                ok=bool(e.get("ok", True)),
+                duration_ms=_int(e.get("duration_ms")),
+                created_at=_parse(e.get("at")) or ended,
+            )
+        )
     for t in turns:
         at = _parse(t.get("at")) or ended
         session.add(
@@ -174,6 +203,28 @@ async def _write(
         )
     await add_event(session, call, "call.summary", summary)
     return call.id
+
+
+def _int(raw: Any) -> int | None:
+    try:
+        return int(raw) if raw not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _notes(events: list[dict[str, Any]], started: datetime) -> str:
+    """Messages and lead details the agent took, as a note on the caller's contact."""
+    lines = []
+    labels = ("Interested in", "Budget", "Timing")
+    for e in events:
+        if e.get("kind") == "message" and e.get("message"):
+            lines.append(f"Message: {e['message']}")
+        elif e.get("kind") == "lead":
+            bits = [str(e.get(k) or "").strip() for k in ("interest", "budget", "timing")]
+            pairs = zip(labels, bits, strict=True)
+            lines.append("; ".join(f"{label}: {bit}" for label, bit in pairs if bit))
+    lines = [line for line in lines if line]
+    return f"{started:%d %b %Y} call - " + " | ".join(lines) if lines else ""
 
 
 def _tenant(meta: dict[str, str]) -> int:
