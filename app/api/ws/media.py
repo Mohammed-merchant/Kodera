@@ -1,7 +1,7 @@
 """Media stream WebSocket: Twilio sends the caller's audio here.
 
-For now it only echoes each audio frame back (echo test). Later the LiveKit voice
-pipeline will run here, in this process.
+The voice agent (app/pipeline/, the same one Exotel calls use) answers the call. With
+VOICE_AGENT_ENABLED=false it falls back to the echo test (caller hears their own voice).
 
 Security: Twilio passes back the token we put in the TwiML (see build_voice_twiml);
 audio is only accepted after that token is verified. Every connection also has a
@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from app.business.call_manager import record_stream_event
 from app.core.config import Settings, get_settings
 from app.core.security import verify_stream_token
+from app.pipeline.voice_pipeline import run_call
 
 log = structlog.get_logger(__name__)
 
@@ -84,6 +85,22 @@ async def media_stream(ws: WebSocket, settings: Annotated[Settings, Depends(get_
                     stream_sid = str(start.get("streamSid", ""))
                     log.info("media_stream_started", call_sid=call_sid)
                     await _save(ws, call_sid, "stream.started", {})
+                    if settings.voice_agent_enabled:
+                        params = start.get("customParameters") or {}
+                        # The agent takes over the socket and runs until the call ends.
+                        reason = await run_call(
+                            ws,
+                            stream_sid=stream_sid,
+                            call_sid=call_sid,
+                            caller_number=str(params.get("customer", ""))[:32],
+                            session_factory=ws.app.state.session_factory,
+                            redis=ws.app.state.redis,
+                            settings=settings,
+                            called_number=str(params.get("ours", ""))[:32],
+                            provider="twilio",
+                        )
+                        await _close_quietly(ws)
+                        break
                 elif event == "connected":
                     continue
                 elif not stream_sid:

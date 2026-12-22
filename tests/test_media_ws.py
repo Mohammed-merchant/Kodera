@@ -19,7 +19,7 @@ PAYLOAD = base64.b64encode(b"\x7f" * 160).decode()
 STOP = '{"event": "stop"}'
 
 
-def start_msg(call_sid: str = SID, token: str | None = None) -> str:
+def start_msg(call_sid: str = SID, token: str | None = None, **params: str) -> str:
     token = stream_token(call_sid, TOKEN) if token is None else token
     return json.dumps(
         {
@@ -27,7 +27,7 @@ def start_msg(call_sid: str = SID, token: str | None = None) -> str:
             "start": {
                 "callSid": call_sid,
                 "streamSid": "MZ123",
-                "customParameters": {"token": token},
+                "customParameters": {"token": token, **params},
             },
         }
     )
@@ -43,6 +43,7 @@ def _settings() -> Settings:
         twilio_auth_token=SecretStr(TOKEN),
         max_call_seconds=5,
         call_provider="twilio",
+        voice_agent_enabled=False,  # the echo test; the agent hand-off is tested below
     )
 
 
@@ -128,3 +129,28 @@ def test_stream_events_are_saved(client: TestClient) -> None:
         (SID, "stream.stopped"),
     ]
     assert SAVED[1][2] == {"frames": 1, "reason": "stop"}
+
+
+def test_valid_start_hands_the_call_to_the_voice_agent(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[dict[str, Any]] = []
+
+    async def fake_run_call(ws: Any, **kwargs: Any) -> str:
+        calls.append(kwargs)
+        return "call ended"
+
+    monkeypatch.setattr(media_module, "run_call", fake_run_call)
+    app.dependency_overrides[get_settings] = lambda: _settings().model_copy(
+        update={"voice_agent_enabled": True}
+    )
+    with client.websocket_connect("/ws/media") as ws:
+        ws.send_text(start_msg(customer="+919999900000", ours="+13250000000"))
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_text()  # closed once the agent is done
+    assert len(calls) == 1
+    assert calls[0]["provider"] == "twilio"
+    assert calls[0]["call_sid"] == SID and calls[0]["stream_sid"] == "MZ123"
+    assert calls[0]["caller_number"] == "+919999900000"
+    assert calls[0]["called_number"] == "+13250000000"
+    assert SAVED[-1] == (SID, "stream.stopped", {"frames": 0, "reason": "call ended"})

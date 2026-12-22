@@ -1,6 +1,7 @@
 # All-in-one E2E GPU server: the call app runs next to the model server on the same machine.
-#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d app worker postgres redis
-# No Caddy: ngrok gives the public HTTPS address and forwards to 127.0.0.1:8000.
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d app worker web caddy postgres redis
+# ngrok gives the public HTTPS address and forwards to Caddy (HTTP) on 127.0.0.1:8090, which
+# routes the dashboards to web and everything else to app (127.0.0.1:8000 still works directly).
 # The model server runs on the host (port 8080); containers reach it as host.docker.internal.
 
 x-logging: &default-logging
@@ -50,3 +51,22 @@ services:
       resources:
         limits:
           memory: 256M
+
+  web:
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # HTTP only, on localhost: ngrok -> 127.0.0.1:8090 -> dashboards (web) and API (app).
+  caddy:
+    logging: *default-logging
+    environment:
+      DOMAIN: ""
+    ports: !override
+      - "127.0.0.1:8090:80"
+    volumes: !override
+      - ./docker/Caddyfile.e2e:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config

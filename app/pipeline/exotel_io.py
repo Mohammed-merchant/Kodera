@@ -10,6 +10,9 @@ LiveKit server sits in the middle of the call.
 Audio on the Exotel socket is raw 16-bit little-endian mono PCM at 8 kHz, base64 encoded.
 Chunks we send must be a multiple of 320 bytes and at least 3200 bytes (200 ms).
 The session resamples the TTS audio to 8 kHz for us (it honours AudioOutput.sample_rate).
+
+Twilio Media Streams use the same design with a different wire format (WIRES["twilio"]):
+8 kHz mu-law audio and camelCase "streamSid". Inside, everything stays 16-bit PCM.
 """
 
 import asyncio
@@ -30,6 +33,7 @@ from livekit.agents.voice import io
 from app.pipeline.denoise import Denoiser
 from app.pipeline.voice_gate import VoiceGate
 from app.providers import exotel as exotel_provider
+from app.providers import twilio as twilio_provider
 
 log = structlog.get_logger(__name__)
 
@@ -45,6 +49,33 @@ SEND_CHUNK_BYTES = 6_400
 MAX_INPUT_FRAMES = 500  # ~10 s of caller audio; older audio is dropped if we fall behind
 
 SendJson = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class Wire:
+    """How one carrier puts audio on the socket. Inside the pipeline audio is 16-bit PCM."""
+
+    name: str
+    sid_key: str  # the stream id field in media / clear messages
+    encode: Callable[[bytes], str]  # PCM -> payload
+    decode: Callable[[str], bytes | None]  # payload -> PCM (None: broken frame)
+    inbound_track_only: bool = False  # Twilio labels each frame with its track
+
+
+def _exotel_encode(pcm: bytes) -> str:
+    return base64.b64encode(pcm).decode()
+
+
+WIRES: dict[str, Wire] = {
+    "exotel": Wire("exotel", "stream_sid", _exotel_encode, exotel_provider.decode_audio),
+    "twilio": Wire(
+        "twilio",
+        "streamSid",
+        twilio_provider.encode_audio,
+        twilio_provider.decode_audio,
+        inbound_track_only=True,
+    ),
+}
 
 
 class ExotelAudioInput(io.AudioInput):
@@ -138,8 +169,11 @@ class _Segment:
 class ExotelAudioOutput(io.AudioOutput):
     """Agent audio to Exotel, sent in valid chunks at about real-time speed."""
 
-    def __init__(self, send_json: SendJson, stream_sid: str, tap: Any = None) -> None:
+    def __init__(
+        self, send_json: SendJson, stream_sid: str, tap: Any = None, wire: Wire = WIRES["exotel"]
+    ) -> None:
         self._tap = tap  # call recording (app/pipeline/recording.py), or None
+        self._wire = wire
         super().__init__(
             label="ExotelOutput",
             capabilities=io.AudioOutputCapabilities(pause=False),
@@ -195,7 +229,7 @@ class ExotelAudioOutput(io.AudioOutput):
 
     async def _send_clear(self) -> None:
         with contextlib.suppress(Exception):
-            await self._send_json({"event": "clear", "stream_sid": self._stream_sid})
+            await self._send_json({"event": "clear", self._wire.sid_key: self._stream_sid})
 
     def _next_chunk(self) -> tuple[_Segment, bytes] | None:
         for seg in self._segments:
@@ -252,8 +286,8 @@ class ExotelAudioOutput(io.AudioOutput):
                 await self._send_json(
                     {
                         "event": "media",
-                        "stream_sid": self._stream_sid,
-                        "media": {"payload": base64.b64encode(chunk).decode()},
+                        self._wire.sid_key: self._stream_sid,
+                        "media": {"payload": self._wire.encode(chunk)},
                     }
                 )
         except (WebSocketDisconnect, RuntimeError, ConnectionError):
@@ -283,12 +317,14 @@ class ExotelSocket:
         denoiser: Denoiser | None = None,
         gate: VoiceGate | None = None,
         tap: Any = None,
+        wire: Wire = WIRES["exotel"],
     ) -> None:
         self.ws = ws
         self.stream_sid = stream_sid
         self.tap = tap
+        self.wire = wire
         self.audio_input = ExotelAudioInput(denoiser, gate)
-        self.audio_output = ExotelAudioOutput(self.send_json, stream_sid, tap)
+        self.audio_output = ExotelAudioOutput(self.send_json, stream_sid, tap, wire)
         self._send_lock = asyncio.Lock()
         self.end_reason = "call ended"
 
@@ -297,7 +333,7 @@ class ExotelSocket:
             await self.ws.send_text(json.dumps(message, separators=(",", ":")))
 
     async def read_until_hangup(self) -> str:
-        """Feed caller audio into the session until Exotel stops or the socket closes."""
+        """Feed caller audio into the session until the carrier stops or the socket closes."""
         try:
             while True:
                 raw = await self.ws.receive_text()
@@ -311,7 +347,9 @@ class ExotelSocket:
                     continue  # one broken message must not drop the call
                 if event == "media":
                     media = message.get("media") or {}
-                    audio = exotel_provider.decode_audio(str(media.get("payload", "")))
+                    if self.wire.inbound_track_only and media.get("track", "inbound") != "inbound":
+                        continue
+                    audio = self.wire.decode(str(media.get("payload", "")))
                     if audio:
                         if self.tap is not None:
                             self.tap.caller(audio)

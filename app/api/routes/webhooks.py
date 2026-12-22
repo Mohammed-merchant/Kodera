@@ -53,19 +53,34 @@ def stream_url(settings: Settings) -> str:
     return f"{scheme_swapped}/ws/media"
 
 
-def build_voice_twiml(call_sid: str, settings: Settings) -> str:
-    """Greeting only, or greeting plus a two-way audio stream when streaming is enabled."""
+def build_voice_twiml(call_sid: str, settings: Settings, customer: str = "", ours: str = "") -> str:
+    """Greeting only, or a two-way audio stream when streaming is enabled.
+
+    customer / ours: the other party's number and our Twilio number. The stream's start event
+    does not carry them, so they ride along as parameters (the agent needs both)."""
     if not settings.twilio_stream_enabled:
         return GREETING_TWIML
     response = VoiceResponse()
-    response.say(STREAM_GREETING)
+    if not settings.voice_agent_enabled:
+        response.say(STREAM_GREETING)  # echo test: say something first
     connect = Connect()
     stream = connect.stream(url=stream_url(settings))
     # Twilio sends this back in the stream's start event; /ws/media checks it.
     token = stream_token(call_sid, settings.twilio_auth_token.get_secret_value())
     stream.parameter(name="token", value=token)
+    stream.parameter(name="customer", value=customer[:32])
+    stream.parameter(name="ours", value=ours[:32])
     response.append(connect)
     return str(response)
+
+
+def call_parties(params: QueryParams) -> tuple[str, str]:
+    """(the other party's number, our number). On calls we place (outbound-api) Twilio's From
+    is our number and To is the person we called."""
+    caller, called = params.get("From", ""), params.get("To", "")
+    if params.get("Direction", "").startswith("outbound"):
+        return called, caller
+    return caller, called
 
 
 def _checked_call_sid(params: QueryParams, settings: Settings) -> str:
@@ -107,7 +122,11 @@ async def twilio_voice(
     except Exception:
         # Saving must never stop the caller from being answered.
         log.exception("call_save_failed", call_sid=call_sid)
-    return Response(content=build_voice_twiml(call_sid, settings), media_type="application/xml")
+    customer, ours = call_parties(params)
+    return Response(
+        content=build_voice_twiml(call_sid, settings, customer, ours),
+        media_type="application/xml",
+    )
 
 
 @router.post("/status", include_in_schema=False)

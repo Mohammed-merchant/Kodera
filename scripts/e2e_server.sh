@@ -2,7 +2,8 @@
 # Builds the WHOLE Kodera system on one fresh E2E GPU server (run as root, by scripts/e2e_up.ps1):
 #   model server (Gemma 4 12B, Whisper, voices) on the host, port 8080
 #   call app + worker + Postgres + Redis in Docker, app on 127.0.0.1:8000
-#   ngrok: https://<NGROK_URL> -> 127.0.0.1:8000
+#   dashboards (web) + Caddy (HTTP) on 127.0.0.1:8090: /admin, /app -> web; /api, /ws, webhooks -> app
+#   ngrok: https://<NGROK_URL> -> 127.0.0.1:8090
 #   database: restored from the last backup, then backed up every 30 minutes
 #
 # Expects /root/kodera-secrets/ with: app.env, ngrok.env (NGROK_AUTHTOKEN, NGROK_URL),
@@ -14,6 +15,7 @@ trap 'echo "FAILED near line $LINENO" >&2' ERR
 SECRETS=/root/kodera-secrets
 APP=/root/kodera
 REPO_URL=${REPO_URL:-https://github.com/Mohammed-merchant/Kodera.git}
+REPO_BRANCH=${REPO_BRANCH:-platform}
 COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.e2e.yml -f docker-compose.monitoring.yml)
 GPU_PORT=8080
 LOG=/root/e2e-logs
@@ -43,7 +45,7 @@ if ! command -v docker >/dev/null; then curl -fsSL https://get.docker.com | sh >
 systemctl enable --now docker >/dev/null 2>&1 || true
 
 say "2/8  Code"
-if [ -d "$APP/.git" ]; then git -C "$APP" pull --ff-only -q; else git clone -q --depth 1 "$REPO_URL" "$APP"; fi
+if [ -d "$APP/.git" ]; then git -C "$APP" pull --ff-only -q; else git clone -q --depth 1 -b "$REPO_BRANCH" "$REPO_URL" "$APP"; fi
 install -m 600 "$SECRETS/app.env" "$APP/.env"
 echo "commit $(git -C "$APP" rev-parse --short HEAD)"
 
@@ -74,7 +76,7 @@ done
 
 say "5/8  Call app (Docker)"
 cd "$APP"
-"${COMPOSE[@]}" build -q app
+"${COMPOSE[@]}" build -q app web
 "${COMPOSE[@]}" up -d postgres redis
 for _ in $(seq 1 60); do
   [ "$(docker inspect -f '{{.State.Health.Status}}' "$("${COMPOSE[@]}" ps -q postgres)")" = healthy ] && break
@@ -102,7 +104,16 @@ else
   echo "database already has $tables tables: kept"
 fi
 "${COMPOSE[@]}" run --rm --no-deps app alembic -c app/db/alembic.ini upgrade head
-"${COMPOSE[@]}" up -d app worker
+# Row-level security needs the app to run as a non-superuser role (docs/platform.md).
+# When DATABASE_URL names a role other than the owner, create or update it with that password.
+DBURL=$(envval DATABASE_URL .env)
+RW_USER=$(printf '%s' "$DBURL" | sed -E 's#^[^:]+://([^:@]+).*#\1#')
+if [ "$RW_USER" != "$PGU" ]; then
+  RW_PW=$(printf '%s' "$DBURL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')
+  # No terminal here, so getpass reads the password from stdin (and warns about it: harmless).
+  printf '%s\n' "$RW_PW" | "${COMPOSE[@]}" run --rm -T --no-deps app python -m app.cli create-app-role "$RW_USER"
+fi
+"${COMPOSE[@]}" up -d app worker web caddy
 
 say "Monitoring: Grafana on 127.0.0.1:3000 (laptop: .\scripts\grafana.ps1 <ip>)"
 mkdir -p monitoring/secrets
@@ -124,7 +135,7 @@ if [ -n "${MS_PID:-}" ]; then
 fi
 tail -n 5 "$LOG/model_server.log"
 
-say "8/8  ngrok: $NGROK_URL -> 127.0.0.1:8000"
+say "8/8  ngrok: $NGROK_URL -> 127.0.0.1:8090 (Caddy)"
 if ! have ngrok; then
   curl -fsSL --retry 5 https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz | tar -xz -C /usr/local/bin ngrok
 fi
@@ -135,7 +146,7 @@ Description=ngrok tunnel for Kodera
 After=network-online.target docker.service
 [Service]
 EnvironmentFile=/root/kodera-secrets/ngrok.env
-ExecStart=/usr/local/bin/ngrok http 127.0.0.1:8000 --url $NGROK_URL --log stdout
+ExecStart=/usr/local/bin/ngrok http 127.0.0.1:8090 --url $NGROK_URL --log stdout
 Restart=always
 RestartSec=3
 [Install]

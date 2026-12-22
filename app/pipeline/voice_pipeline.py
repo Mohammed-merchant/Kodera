@@ -475,12 +475,14 @@ async def run_call(
     language: str | None = None,
     called_number: str = "",
     tenant_hint: str = "",
+    provider: str = "exotel",
 ) -> str:
     """Run the agent until the call ends. Returns a short reason for the call log.
 
     language: "en", "hi" or "gu" when the caller picked one in the Exotel phone menu (the
     greeting, the filler, the speech-to-text and the replies then all use it), else None.
     called_number / tenant_hint: which client this call is for (see app/business/tenants.py).
+    provider: "exotel" or "twilio": the socket's wire format (app/pipeline/exotel_io.py).
     That client's agent settings from the dashboard are laid over .env for this call only."""
     tenant = await tenants.for_call(session_factory, called_number, tenant_hint)
     tenants.current_tenant.set(tenant.id)  # every booking query of this call uses it
@@ -498,13 +500,13 @@ async def run_call(
     from livekit.agents.voice import events
 
     from app.pipeline.denoise import Denoiser
-    from app.pipeline.exotel_io import ExotelSocket
+    from app.pipeline.exotel_io import WIRES, ExotelSocket
     from app.pipeline.services import create_llm, create_stt, create_tts, create_vad
     from app.pipeline.tools import build_tools
     from app.pipeline.voice_gate import VoiceGate
 
     recorder = CallRecorder(
-        redis, call_sid, provider="exotel", caller=caller_number, tenant_id=tenant.id
+        redis, call_sid, provider=provider, caller=caller_number, tenant_id=tenant.id
     )
     await recorder.start()
 
@@ -589,7 +591,7 @@ async def run_call(
     denoiser = Denoiser(8_000, settings.noise_keep) if settings.noise_suppression else None
     gate = VoiceGate(8_000, settings.voice_gate_margin_db) if settings.voice_gate else None
     tap = CallTap() if cfg.recording else None
-    phone = ExotelSocket(ws, stream_sid, denoiser, gate, tap=tap)
+    phone = ExotelSocket(ws, stream_sid, denoiser, gate, tap=tap, wire=WIRES[provider])
     session.input.audio = phone.audio_input
     session.output.audio = phone.audio_output
 

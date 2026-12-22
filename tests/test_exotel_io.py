@@ -85,6 +85,20 @@ async def test_interruption_clears_exotel_and_reports_it(monkeypatch: Any) -> No
     await out.aclose()
 
 
+async def test_twilio_wire_sends_mulaw_with_camelcase_sid(monkeypatch: Any) -> None:
+    monkeypatch.setattr(exotel_io, "LEAD_SECONDS", 10.0)
+    sock = FakeSocket()
+    out = ExotelAudioOutput(sock.send, "MZ1", wire=exotel_io.WIRES["twilio"])
+    await out.capture_frame(frame(1.0))
+    out.flush()
+    await asyncio.wait_for(out.wait_for_playout(), 3)
+    assert all(m["event"] == "media" and m["streamSid"] == "MZ1" for m in sock.sent)
+    payloads = [base64.b64decode(m["media"]["payload"]) for m in sock.sent]
+    assert sum(len(p) for p in payloads) == 8_000  # mu-law: one byte per sample
+    out.clear_buffer()
+    await out.aclose()
+
+
 class Recorder:
     booked = cancelled = False
     checked = True

@@ -135,6 +135,34 @@ async def test_stream_twiml_when_enabled(env: Env) -> None:
     assert not verify_stream_token("CA" + "d" * 32, token, TOKEN)
 
 
+async def test_stream_twiml_passes_the_numbers_to_the_agent(env: Env) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(
+        twilio_stream_enabled=True, voice_agent_enabled=True
+    )
+    r = await env.post("/webhooks/twilio/voice", FORM)
+    assert '<Parameter name="customer" value="+15551230000"' in r.text
+    assert '<Parameter name="ours" value="+15550000000"' in r.text
+    assert "<Say>" not in r.text  # the agent greets; no robot line before it
+
+
+async def test_outbound_call_swaps_the_parties(env: Env) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(
+        twilio_stream_enabled=True, voice_agent_enabled=True
+    )
+    form = {**FORM, "Direction": "outbound-api", "From": "+13250000000", "To": "+919999900000"}
+    r = await env.post("/webhooks/twilio/voice", form)
+    assert '<Parameter name="customer" value="+919999900000"' in r.text
+    assert '<Parameter name="ours" value="+13250000000"' in r.text
+
+
+async def test_echo_test_stream_says_something_first(env: Env) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(
+        twilio_stream_enabled=True, voice_agent_enabled=False
+    )
+    r = await env.post("/webhooks/twilio/voice", FORM)
+    assert "<Say>" in r.text and "<Stream" in r.text
+
+
 async def test_status_completed_updates_call_and_publishes(env: Env) -> None:
     await env.post("/webhooks/twilio/voice", FORM)
     r = await env.post(

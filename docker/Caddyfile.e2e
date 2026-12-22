@@ -1,0 +1,41 @@
+# All-in-one E2E server: plain HTTP on the container's port 80, published only on 127.0.0.1:8090.
+# ngrok gives the public HTTPS address and forwards to it. Same routes as docker/Caddyfile.
+
+{
+	admin 127.0.0.1:2019
+	servers {
+		# ngrok connects through the Docker bridge: keep its X-Forwarded-Proto (https) and client IP.
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Carrier media streams (wss://.../ws/...). No timeouts so long calls are not cut off.
+	handle /ws/* {
+		reverse_proxy app:8000
+	}
+
+	# The dashboards (Next.js). Everything else, including /api and the carrier webhooks, is FastAPI.
+	@web path / /login /forgot-password /reset-password /invite /admin /admin/* /app /app/* /_next/* /icon.svg /favicon.ico
+	handle @web {
+		reverse_proxy web:3000
+	}
+
+	handle {
+		reverse_proxy app:8000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
