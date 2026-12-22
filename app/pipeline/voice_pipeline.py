@@ -487,7 +487,7 @@ async def run_call(
     tenant = await tenants.for_call(session_factory, called_number, tenant_hint)
     tenants.current_tenant.set(tenant.id)  # every booking query of this call uses it
     rls_tenant.set(tenant.id)  # Postgres row-level security for this call (app/db/rls.py)
-    settings = agent_config.apply(settings, tenant.agent_config)
+    settings = agent_config.apply(settings, tenant.agent_config, tenant_name=tenant.name)
     # The client's agent (PLAN.md 4.2): prompt layers, actions, mode (paused, over the limit).
     cfg = agent_config.clean(tenant.agent_config)
     layers = await tenants.prompt_layers(session_factory)

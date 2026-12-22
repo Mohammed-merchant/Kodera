@@ -360,3 +360,18 @@ def test_a_published_template_without_actions_keeps_the_defaults() -> None:
     c = _build({}, "clinic", layers=layers)
     assert "no_medical_advice" in c.guard_rules and "book_appointment" in c.tools
     assert c.text.startswith("You answer the phone of")  # the published text replaced the original
+
+
+def test_client_name_from_dashboard_is_spoken() -> None:
+    """Renaming the client in the dashboards changes what the agent says; a business name in
+    the agent settings wins; with no client name, CLINIC_NAME from .env stays."""
+    base = _settings(clinic_name="Env Clinic")
+    s = agent_config.apply(base, {}, tenant_name="Ak Medical Hospital")
+    assert s.clinic_name == "Ak Medical Hospital"
+    compiled = prompt_builder.build(s, agent_config.clean({}), "clinic", NO_LAYERS, NOW)
+    assert "Ak Medical Hospital" in compiled.greeting
+    assert "Env Clinic" not in compiled.greeting
+    own = agent_config.apply(base, {"business_name": "Own Name"}, tenant_name="Ak Medical Hospital")
+    assert own.clinic_name == "Own Name"
+    assert agent_config.apply(base, {}, tenant_name="  ").clinic_name == "Env Clinic"
+    assert agent_config.apply(base, {}).clinic_name == "Env Clinic"

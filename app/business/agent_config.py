@@ -159,10 +159,18 @@ def _offset_minutes(tz_name: str) -> int | None:
     return int(offset.total_seconds() // 60) if offset is not None else None
 
 
-def apply(settings: Settings, raw: dict[str, Any] | None) -> Settings:
-    """Settings for one call of this client. Unchanged settings object when nothing is set."""
+def apply(
+    settings: Settings, raw: dict[str, Any] | None, *, tenant_name: str | None = None
+) -> Settings:
+    """Settings for one call of this client. Unchanged settings object when nothing is set.
+
+    tenant_name: the client's name from the dashboards. The agent says it (greeting, prompt)
+    unless the agent settings give their own business name; CLINIC_NAME in .env is the last
+    fallback, for a call whose client is not known."""
     cfg = clean(raw)
     update: dict[str, Any] = {}
+    if tenant_name and tenant_name.strip() and cfg.business_name is None:
+        update["clinic_name"] = tenant_name.strip()
     simple = {
         "agent_name": "agent_name",
         "business_name": "clinic_name",

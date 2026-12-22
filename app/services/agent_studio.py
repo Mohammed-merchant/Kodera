@@ -54,7 +54,7 @@ async def compile_config(
 ) -> prompt_builder.Compiled:
     """What a call of this tenant would get with this config, right now. Without the platform
     layer for clients' eyes (the platform rules are the platform's)."""
-    call_settings = agent_config.apply(settings, config)
+    call_settings = agent_config.apply(settings, config, tenant_name=tenant.name)
     cfg = agent_config.clean(config)
     layers = await call_routing.prompt_layers(factory)
     if not platform_layer:
