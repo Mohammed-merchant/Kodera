@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from app.business.call_manager import record_stream_event
 from app.core.config import Settings, get_settings
-from app.core.security import verify_stream_token
+from app.core.security import twilio_settings, verify_stream_token
 from app.pipeline.voice_pipeline import run_call
 
 log = structlog.get_logger(__name__)
@@ -75,7 +75,10 @@ async def media_stream(ws: WebSocket, settings: Annotated[Settings, Depends(get_
                     start = message.get("start") or {}
                     sid = str(start.get("callSid", ""))
                     token = str((start.get("customParameters") or {}).get("token", ""))
-                    secret = settings.twilio_auth_token.get_secret_value()
+                    # The same Auth Token the voice webhook signed the token with.
+                    secret = (
+                        await twilio_settings(ws, settings)
+                    ).twilio_auth_token.get_secret_value()
                     if not verify_stream_token(sid, token, secret):
                         log.warning("media_stream_bad_token")
                         reason = "bad token"

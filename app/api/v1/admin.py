@@ -6,12 +6,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.auth import set_session_cookies
 from app.api.v1.deps import Factory, Page, Principal, SettingsDep, paging, require
 from app.api.v1.errors import ApiError, not_found
+from app.business import integrations
 from app.business import tenants as call_routing
 from app.core.passwords import hash_password, password_problem
 from app.db.models import AuditLog, Call, PhoneNumber, Plan, Tenant, User
@@ -35,7 +37,7 @@ from app.schemas import (
     TenantPatch,
     UserOut,
 )
-from app.services import audit, mail, usage
+from app.services import audit, mail, twilio_account, usage
 from app.services import auth as auth_service
 from app.services import tenants as tenant_service
 
@@ -310,7 +312,10 @@ async def list_numbers(
 
 @router.post("/numbers", response_model=PhoneNumberOut, status_code=201)
 async def add_number(
-    body: PhoneNumberIn, who: Annotated[Principal, require("numbers:write")], factory: Factory
+    body: PhoneNumberIn,
+    who: Annotated[Principal, require("numbers:write")],
+    factory: Factory,
+    settings: SettingsDep,
 ) -> PhoneNumberOut:
     digits = call_routing.digits(body.number)
     if len(digits) < 8:
@@ -319,6 +324,10 @@ async def add_number(
         for n in (await session.scalars(select(PhoneNumber.number))).all():
             if call_routing.number_key(n) == call_routing.number_key(digits):
                 raise ApiError(409, "number_exists", "This number is already in the inventory.")
+    if body.provider == "twilio":
+        # The number must be in the connected Twilio account; its calls are sent here.
+        await _point_twilio(factory, settings, "+" + digits)
+    async with factory() as session:
         row = PhoneNumber(
             number="+" + digits,
             provider=body.provider,
@@ -371,6 +380,177 @@ async def release_number(
     call_routing.forget()
     await audit.by(factory, who, "number.released", tenant_id=old, target=row.number)
     return PhoneNumberOut.model_validate(row)
+
+
+@router.post("/numbers/{number_id}/point", response_model=PhoneNumberOut)
+async def point_number(
+    number_id: int,
+    who: Annotated[Principal, require("numbers:write")],
+    factory: Factory,
+    settings: SettingsDep,
+) -> PhoneNumberOut:
+    """Send a Twilio number's calls to this server again (after the public address changed)."""
+    async with factory() as session:
+        row = await session.get(PhoneNumber, number_id)
+    if row is None:
+        raise not_found("Number")
+    if row.provider != "twilio":
+        raise ApiError(409, "not_twilio", "Only Twilio numbers are set up from here.")
+    await _point_twilio(factory, settings, row.number)
+    await audit.by(factory, who, "number.pointed", tenant_id=row.tenant_id, target=row.number)
+    return PhoneNumberOut.model_validate(row)
+
+
+@router.delete("/numbers/{number_id}", response_model=Ok)
+async def delete_number(
+    number_id: int, who: Annotated[Principal, require("numbers:write")], factory: Factory
+) -> Ok:
+    """Remove a number from the inventory. It stays in the Twilio / Exotel account."""
+    async with factory() as session, session.begin():
+        row = await session.get(PhoneNumber, number_id)
+        if row is None:
+            raise not_found("Number")
+        if row.tenant_id is not None:
+            raise ApiError(409, "number_assigned", "Release this number from its client first.")
+        number = row.number
+        await session.delete(row)
+    call_routing.forget()
+    await audit.by(factory, who, "number.deleted", target=number)
+    return Ok()
+
+
+async def _point_twilio(factory: Factory, settings: Any, number: str) -> None:
+    eff = await integrations.effective_settings(settings, factory)
+    try:
+        await twilio_account.point_to_us(eff, number)
+    except twilio_account.TwilioError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+
+
+# ---------- Twilio account ----------
+
+WriteSettings = Annotated[Principal, require("settings:write")]
+
+
+class TwilioAccountOut(BaseModel):
+    connected: bool
+    source: str  # "dashboard", "env" (TWILIO_* in .env) or "none"
+    account_sid: str
+    auth_token_hint: str
+    account_name: str = ""
+    error: str = ""
+    voice_url: str
+    status_url: str
+
+
+class TwilioAccountIn(BaseModel):
+    account_sid: str = Field(pattern=r"^AC[0-9a-fA-F]{32}$")
+    # Empty keeps the token saved before (so the form need not show it again).
+    auth_token: str = Field("", max_length=64)
+
+
+class TwilioNumberOut(BaseModel):
+    number: str
+    name: str
+    points_here: bool
+    in_inventory: bool
+
+
+def _token_hint(token: str) -> str:
+    return f"••••{token[-4:]}" if len(token) > 8 else ""
+
+
+async def _twilio_out(factory: Factory, settings: Any, check: bool) -> TwilioAccountOut:
+    saved = await integrations.load(factory, fresh=True)
+    eff = integrations.apply(settings, saved)
+    sid, token = twilio_account.credentials(eff)
+    if any(k in saved for k in integrations.TWILIO_KEYS):
+        source = "dashboard"
+    else:
+        source = "env" if sid else "none"
+    out = TwilioAccountOut(
+        connected=bool(sid and token),
+        source=source,
+        account_sid=sid,
+        auth_token_hint=_token_hint(token),
+        voice_url=twilio_account.voice_url(eff),
+        status_url=twilio_account.status_url(eff),
+    )
+    if check and out.connected:
+        try:
+            out.account_name = await twilio_account.check(sid, token)
+        except twilio_account.TwilioError as exc:
+            out.error = exc.message
+    return out
+
+
+@router.get("/twilio", response_model=TwilioAccountOut)
+async def twilio_status(
+    who: WriteSettings, factory: Factory, settings: SettingsDep, check: bool = False
+) -> TwilioAccountOut:
+    """The connected Twilio account (never the token). check=true asks Twilio if it works."""
+    return await _twilio_out(factory, settings, check)
+
+
+@router.put("/twilio", response_model=TwilioAccountOut)
+async def connect_twilio(
+    body: TwilioAccountIn, who: WriteSettings, factory: Factory, settings: SettingsDep
+) -> TwilioAccountOut:
+    """Save the account after Twilio accepted it. Calls use it from the next webhook on."""
+    token = body.auth_token.strip()
+    if not token:
+        saved = await integrations.load(factory, fresh=True)
+        token = twilio_account.credentials(integrations.apply(settings, saved))[1]
+    if not token:
+        raise ApiError(422, "auth_token_required", "Enter the Auth Token.")
+    try:
+        name = await twilio_account.check(body.account_sid, token)
+    except twilio_account.TwilioError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+    await integrations.save(
+        factory, {"twilio_account_sid": body.account_sid, "twilio_auth_token": token}
+    )
+    await audit.by(factory, who, "twilio.connected", target=body.account_sid)
+    out = await _twilio_out(factory, settings, check=False)
+    out.account_name = name
+    return out
+
+
+@router.delete("/twilio", response_model=TwilioAccountOut)
+async def disconnect_twilio(
+    who: WriteSettings, factory: Factory, settings: SettingsDep
+) -> TwilioAccountOut:
+    """Forget the dashboard's account: calls fall back to TWILIO_* in .env (if set)."""
+    await integrations.save(factory, dict.fromkeys(integrations.TWILIO_KEYS))
+    await audit.by(factory, who, "twilio.disconnected")
+    return await _twilio_out(factory, settings, check=False)
+
+
+@router.get("/twilio/numbers", response_model=list[TwilioNumberOut])
+async def twilio_numbers(
+    who: Annotated[Principal, require("numbers:write")], factory: Factory, settings: SettingsDep
+) -> list[TwilioNumberOut]:
+    """Numbers bought in the connected Twilio account, to add them in one click."""
+    eff = await integrations.effective_settings(settings, factory)
+    try:
+        found = await twilio_account.account_numbers(eff)
+    except twilio_account.TwilioError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+    async with factory() as session:
+        have = {
+            call_routing.number_key(n)
+            for n in (await session.scalars(select(PhoneNumber.number))).all()
+        }
+    here = twilio_account.voice_url(eff)
+    return [
+        TwilioNumberOut(
+            number=n.number,
+            name=n.name,
+            points_here=n.voice_url == here,
+            in_inventory=call_routing.number_key(n.number) in have,
+        )
+        for n in found
+    ]
 
 
 # ---------- plans ----------

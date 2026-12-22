@@ -289,6 +289,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/numbers/{number_id}/point": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Point Number
+         * @description Send a Twilio number's calls to this server again (after the public address changed).
+         */
+        post: operations["point_number_admin_numbers__number_id__point_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/numbers/{number_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Number
+         * @description Remove a number from the inventory. It stays in the Twilio / Exotel account.
+         */
+        delete: operations["delete_number_admin_numbers__number_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/twilio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Twilio Status
+         * @description The connected Twilio account (never the token). check=true asks Twilio if it works.
+         */
+        get: operations["twilio_status_admin_twilio_get"];
+        /**
+         * Connect Twilio
+         * @description Save the account after Twilio accepted it. Calls use it from the next webhook on.
+         */
+        put: operations["connect_twilio_admin_twilio_put"];
+        post?: never;
+        /**
+         * Disconnect Twilio
+         * @description Forget the dashboard's account: calls fall back to TWILIO_* in .env (if set).
+         */
+        delete: operations["disconnect_twilio_admin_twilio_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/twilio/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Twilio Numbers
+         * @description Numbers bought in the connected Twilio account, to add them in one click.
+         */
+        get: operations["twilio_numbers_admin_twilio_numbers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/plans": {
         parameters: {
             query?: never;
@@ -2172,6 +2260,52 @@ export interface components {
              */
             created_at: string;
         };
+        /** TwilioAccountIn */
+        TwilioAccountIn: {
+            /** Account Sid */
+            account_sid: string;
+            /**
+             * Auth Token
+             * @default
+             */
+            auth_token: string;
+        };
+        /** TwilioAccountOut */
+        TwilioAccountOut: {
+            /** Connected */
+            connected: boolean;
+            /** Source */
+            source: string;
+            /** Account Sid */
+            account_sid: string;
+            /** Auth Token Hint */
+            auth_token_hint: string;
+            /**
+             * Account Name
+             * @default
+             */
+            account_name: string;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /** Voice Url */
+            voice_url: string;
+            /** Status Url */
+            status_url: string;
+        };
+        /** TwilioNumberOut */
+        TwilioNumberOut: {
+            /** Number */
+            number: string;
+            /** Name */
+            name: string;
+            /** Points Here */
+            points_here: boolean;
+            /** In Inventory */
+            in_inventory: boolean;
+        };
         /** UserOut */
         UserOut: {
             /** Id */
@@ -2805,6 +2939,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    point_number_admin_numbers__number_id__point_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneNumberOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_number_admin_numbers__number_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    twilio_status_admin_twilio_get: {
+        parameters: {
+            query?: {
+                check?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwilioAccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_twilio_admin_twilio_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwilioAccountIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwilioAccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_twilio_admin_twilio_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwilioAccountOut"];
+                };
+            };
+        };
+    };
+    twilio_numbers_admin_twilio_numbers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwilioNumberOut"][];
                 };
             };
         };

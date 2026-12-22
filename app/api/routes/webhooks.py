@@ -16,7 +16,7 @@ from app.business.call_manager import record_call_started, record_call_status
 from app.core.config import Settings, get_settings
 from app.core.exotel_security import require_provider
 from app.core.privacy import mask_number
-from app.core.security import TwilioParams, stream_token
+from app.core.security import TwilioParams, stream_token, twilio_settings
 
 log = structlog.get_logger(__name__)
 
@@ -102,6 +102,7 @@ async def twilio_voice(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     """Answer an incoming call (TwiML) and save it."""
+    settings = await twilio_settings(request, settings)  # the dashboard's Twilio account
     call_sid = _checked_call_sid(params, settings)
     log.info(
         "twilio_call_received",
@@ -136,6 +137,7 @@ async def twilio_status(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     """Save call status changes. Errors return 500 so Twilio can retry."""
+    settings = await twilio_settings(request, settings)
     call_sid = _checked_call_sid(params, settings)
     status = params.get("CallStatus", "")
     if status not in _CALL_STATUSES:

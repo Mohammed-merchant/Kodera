@@ -1,4 +1,4 @@
-"""Google Sheet and Google Calendar settings that staff manage from the dashboard.
+"""Google Sheet, Google Calendar and Twilio account settings managed from the dashboards.
 
 A value saved in the dashboard (table integration_settings) wins over .env; a key that was never
 saved falls back to .env. Each call reads the current values when it starts, so a change works on
@@ -32,8 +32,17 @@ FIELDS = {
     "google_client_secret": "google_client_secret",
     "google_refresh_token": "google_refresh_token",
     "google_calendar_id": "google_calendar_id",
+    # The platform's Twilio account (admin dashboard, app/services/twilio_account.py).
+    "twilio_account_sid": "twilio_account_sid",
+    "twilio_auth_token": "twilio_auth_token",
 }
-SECRET_KEYS = {"google_sheet_secret", "google_client_secret", "google_refresh_token"}
+SECRET_KEYS = {
+    "google_sheet_secret",
+    "google_client_secret",
+    "google_refresh_token",
+    "twilio_auth_token",
+}
+TWILIO_KEYS = ("twilio_account_sid", "twilio_auth_token")
 EXTRA_KEYS = {"sheet_enabled", "calendar_enabled", "google_account"}
 ALL_KEYS = set(FIELDS) | EXTRA_KEYS
 CACHE_SECONDS = 15.0
