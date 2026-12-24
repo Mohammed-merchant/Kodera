@@ -100,6 +100,10 @@ async def media_stream(ws: WebSocket, settings: Annotated[Settings, Depends(get_
                             redis=ws.app.state.redis,
                             settings=settings,
                             called_number=str(params.get("ours", ""))[:32],
+                            tenant_hint=str(params.get("tenant", ""))[:64],
+                            reminder_id=int(r)
+                            if (r := str(params.get("reminder", ""))).isdigit()
+                            else None,
                             provider="twilio",
                         )
                         await _close_quietly(ws)

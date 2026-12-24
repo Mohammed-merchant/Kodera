@@ -49,6 +49,10 @@ function Chip({ a, onClick }: { a: Appt; onClick: () => void }) {
   );
 }
 
+const REMINDER: Record<string, string> = {
+  calling: "Calling now", called: "Called", failed: "Could not call", skipped: "Not needed (booked shortly before)",
+};
+
 export default function AppointmentsPage() {
   const me = useMe().data;
   const write = can(me, "appointments:write");
@@ -163,6 +167,7 @@ function ApptDetail({ id, write, onDone }: { id: number; write: boolean; onDone:
         ["Name", x.patient_name], ["Phone", <span key="p" className="font-mono">{fmt.phone(x.phone)}</span>],
         ["When", fmt.dateTime(x.slot_start)], ["Reason", x.reason ?? "–"], ...(x.doctor ? [["With", x.doctor] as [string, string]] : []),
         ["Booked", `${fmt.dateTime(x.created_at)} by ${x.call_id || x.booked_via_call ? "the agent" : "your team"}`],
+        ...(x.reminder_status ? [["Reminder call", REMINDER[x.reminder_status] ?? x.reminder_status] as [string, string]] : []),
       ]} />
       {x.call_id && <Button asChild variant="secondary"><Link href={`/app/calls?call=${x.call_id}`}>Open the call that booked it</Link></Button>}
       {write && (

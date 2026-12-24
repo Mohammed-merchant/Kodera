@@ -548,6 +548,10 @@ class Appointment(Base):
     # "local" = our own booking, "calcom" = the booking lives in Cal.diy (external_id = its uid).
     source: Mapped[str] = mapped_column(String(20), default="local")
     external_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # The reminder call before the slot (app/services/reminders.py): None = not yet,
+    # "called" / "failed" / "skipped".
+    reminder_status: Mapped[str | None] = mapped_column(String(20))
+    reminder_call_sid: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow

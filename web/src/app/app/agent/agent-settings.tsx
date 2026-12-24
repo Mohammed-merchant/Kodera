@@ -45,6 +45,8 @@ type Config = {
   fallback?: "take_message" | "transfer" | "end_politely";
   max_call_seconds?: number;
   recording?: boolean;
+  reminder_calls?: boolean;
+  reminder_minutes?: number;
 };
 type Version = { id: number; version: number; config: Config; status: string; note: string; created_at: string };
 type Template = { key: string; name: string; actions: string[]; greeting: string; sample: string };
@@ -413,11 +415,25 @@ function Hours({ cfg, set, write, errors }: SectionProps) {
           </Field>
           <Switch label="Record calls" description="Callers hear “This call may be recorded.” Recordings appear with each call."
             disabled={!write} checked={!!cfg.recording} onCheckedChange={(v) => set("recording", v)} />
+          <Switch label="Reminder calls" description="The agent calls each patient before their appointment. They can confirm, cancel or pick another time. Needs a Twilio number."
+            disabled={!write} checked={!!cfg.reminder_calls} onCheckedChange={(v) => set("reminder_calls", v)} />
+          {cfg.reminder_calls && (
+            <Field label="Call them" error={errors.reminder_minutes}>
+              <Select disabled={!write} value={String(cfg.reminder_minutes ?? 60)} onValueChange={(v) => set("reminder_minutes", Number(v))} options={REMINDER_TIMES} />
+            </Field>
+          )}
         </div>
       </Panel>
     </div>
   );
 }
+
+const REMINDER_TIMES = [
+  { value: "30", label: "30 minutes before" },
+  { value: "60", label: "1 hour before" },
+  { value: "120", label: "2 hours before" },
+  { value: "1440", label: "1 day before" },
+];
 
 function Actions({ cfg, set, write, errors, template }: SectionProps & { template: Template }) {
   const actions = cfg.actions ?? template.actions;
@@ -584,7 +600,7 @@ function Versions({ data, publishable }: { data: AgentData; publishable: boolean
 
 const FIELD_LABEL: Record<string, string> = {
   instructions: "Instructions", greeting: "Greeting", faqs: "FAQs", actions: "Actions", open_days: "Open days", sessions: "Sessions",
-  languages: "Languages", recording: "Recording", template: "Business type", tone: "Tone", knowledge: "Other facts", pricing: "Prices",
+  languages: "Languages", recording: "Recording", reminder_calls: "Reminder calls", reminder_minutes: "Reminder time", template: "Business type", tone: "Tone", knowledge: "Other facts", pricing: "Prices",
   address: "Address", transfer_number: "Team number", emergency_number: "Emergency number", escalation_rules: "Hand-over rules", fallback: "When it cannot help",
   max_call_seconds: "Longest call", slot_minutes: "Appointment length", timezone: "Time zone", agent_name: "Agent name",
 };

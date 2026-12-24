@@ -71,6 +71,9 @@ class AgentConfig(BaseModel):
     transfer_number: str | None = Field(None, max_length=32)
     # Emergencies are moved to this phone during the call (app/services/emergency.py).
     emergency_number: str | None = Field(None, max_length=32)
+    # Call each patient this many minutes before their appointment (Twilio). None/False = off.
+    reminder_calls: bool | None = None
+    reminder_minutes: int | None = Field(None, ge=15, le=1440)
     escalation_rules: list[str] | None = Field(None, max_length=20)
     fallback: Literal["take_message", "transfer", "end_politely"] | None = None
     max_call_seconds: int | None = Field(None, ge=60, le=1800)
@@ -124,6 +127,7 @@ CLIENT_FIELDS = frozenset({
     "agent_name", "business_name", "contact_person", "greeting", "address", "pricing",
     "knowledge", "open_days", "sessions", "slot_minutes", "timezone", "template",
     "instructions", "languages", "voice", "faqs", "actions", "transfer_number", "emergency_number",
+    "reminder_calls", "reminder_minutes",
     "escalation_rules", "fallback", "max_call_seconds", "recording", "tone",
 })  # fmt: skip
 ALL_FIELDS = frozenset(AgentConfig.model_fields)

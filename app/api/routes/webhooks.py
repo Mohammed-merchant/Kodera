@@ -53,7 +53,13 @@ def stream_url(settings: Settings) -> str:
     return f"{scheme_swapped}/ws/media"
 
 
-def build_voice_twiml(call_sid: str, settings: Settings, customer: str = "", ours: str = "") -> str:
+def build_voice_twiml(
+    call_sid: str,
+    settings: Settings,
+    customer: str = "",
+    ours: str = "",
+    extra: dict[str, str] | None = None,
+) -> str:
     """Greeting only, or a two-way audio stream when streaming is enabled.
 
     customer / ours: the other party's number and our Twilio number. The stream's start event
@@ -70,6 +76,8 @@ def build_voice_twiml(call_sid: str, settings: Settings, customer: str = "", our
     stream.parameter(name="token", value=token)
     stream.parameter(name="customer", value=customer[:32])
     stream.parameter(name="ours", value=ours[:32])
+    for key, value in (extra or {}).items():  # e.g. reminder=<appointment id> (reminder calls)
+        stream.parameter(name=key, value=value[:64])
     response.append(connect)
     return str(response)
 
@@ -124,8 +132,14 @@ async def twilio_voice(
         # Saving must never stop the caller from being answered.
         log.exception("call_save_failed", call_sid=call_sid)
     customer, ours = call_parties(params)
+    # Calls we place carry ?reminder=<id>&tenant=<slug> in the (signed) webhook URL.
+    extra = {
+        k: v
+        for k in ("reminder", "tenant")
+        if (v := request.query_params.get(k, "")) and re.fullmatch(r"[a-z0-9-]{1,64}", v)
+    }
     return Response(
-        content=build_voice_twiml(call_sid, settings, customer, ours),
+        content=build_voice_twiml(call_sid, settings, customer, ours, extra),
         media_type="application/xml",
     )
 

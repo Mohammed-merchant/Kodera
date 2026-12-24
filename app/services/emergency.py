@@ -40,18 +40,11 @@ _PHONE = re.compile(r"^\+?[0-9][0-9 ()-]{6,30}$")
 
 
 def number_for(cfg: AgentConfig) -> str:
-    """The number emergencies go to: E.164 digits, or "" when none is set or it is unusable."""
+    """The number emergencies go to: E.164, or "" when none is set or it is unusable."""
     raw = (cfg.emergency_number or cfg.transfer_number or "").strip()
     if not raw or not _PHONE.match(raw):
         return ""
-    digits = re.sub(r"\D", "", raw)
-    if raw.startswith("+"):
-        return "+" + digits
-    if len(digits) == 10:  # an Indian mobile or landline without the country code
-        return "+91" + digits
-    if len(digits) == 11 and digits.startswith("0"):
-        return "+91" + digits[1:]
-    return "+" + digits
+    return twilio_account.e164(raw)
 
 
 def make_transfer(

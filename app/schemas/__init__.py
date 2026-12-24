@@ -286,6 +286,7 @@ class AppointmentOut(Model):
     source: str
     booked_via_call: str | None
     call_id: int | None
+    reminder_status: str | None = None
     created_at: datetime
 
 

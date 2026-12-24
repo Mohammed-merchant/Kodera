@@ -55,6 +55,15 @@ async def deliver_webhooks(ctx: dict[str, Any]) -> None:
         log.info("webhooks_attempted", count=sent)
 
 
+async def call_reminders(ctx: dict[str, Any]) -> None:
+    """Every minute: ring patients whose appointment is coming up (app/services/reminders.py)."""
+    from app.services import reminders
+
+    placed = await reminders.run(ctx["session_factory"], get_settings())
+    if placed:
+        log.info("reminder_calls_placed", count=placed)
+
+
 async def roll_up_yesterday(ctx: dict[str, Any]) -> None:
     """Nightly: recompute yesterday's usage of every tenant (late-saved calls included)."""
     from datetime import UTC, datetime, timedelta
@@ -103,6 +112,7 @@ class WorkerSettings:
     cron_jobs = [
         cron(save_unsaved_calls, second={0}, run_at_startup=True),  # every minute
         cron(deliver_webhooks, second={30}),  # every minute
+        cron(call_reminders, second={45}),  # every minute
         cron(process_missed_jobs, minute=set(range(0, 60, 5)), second={15}),
         cron(roll_up_yesterday, hour={0}, minute={20}, second={0}),
     ]

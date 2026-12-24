@@ -34,7 +34,7 @@ from app.pipeline import greeting as greeting_audio
 from app.pipeline.call_recorder import CallRecorder
 from app.pipeline.prompts import build_greeting, build_system_prompt, language_rule
 from app.pipeline.recording import CallTap
-from app.services import emergency, prompt_builder
+from app.services import emergency, prompt_builder, reminders
 
 log = structlog.get_logger(__name__)
 
@@ -476,6 +476,7 @@ async def run_call(
     called_number: str = "",
     tenant_hint: str = "",
     provider: str = "exotel",
+    reminder_id: int | None = None,
 ) -> str:
     """Run the agent until the call ends. Returns a short reason for the call log.
 
@@ -528,8 +529,16 @@ async def run_call(
             greeting = "This call may be recorded. " + greeting
     else:
         greeting = compiled.greeting
+    # A reminder call we placed (app/services/reminders.py): open with the appointment.
+    reminder = (
+        await reminders.reminder_for(session_factory, reminder_id, call_sid)
+        if reminder_id is not None
+        else None
+    )
+    if reminder is not None:
+        greeting = reminders.greeting(reminder, settings)
     greeting_pcm = greeting_audio.cached_greeting(greeting)
-    if greeting_pcm is None:  # e.g. the doctor list changed: spoken live now, ready next call
+    if greeting_pcm is None and reminder is None:  # e.g. new doctor list: spoken live, cached
         _remember = asyncio.create_task(greeting_audio.remember(settings, greeting))
     filler = greeting_audio.filler(language)
     # Google Sheet / Calendar as set in the dashboard right now (no restart needed).
@@ -563,6 +572,7 @@ async def run_call(
         filler=filler,
         instructions=compiled.text
         + (emergency.RULE if transfer else emergency.NO_TRANSFER_RULE)
+        + (reminders.rule(reminder, settings) if reminder else "")
         + language_rule(language),
         chat_ctx=chat_ctx,
         tools=tools,

@@ -165,3 +165,41 @@ async def transfer_call(
         data={"Twiml": transfer_twiml(to, caller_id, say)},
     )
     log.info("twilio_call_transferred", call_sid=call_sid)
+
+
+def e164(raw: str, country: str = "91") -> str:
+    """+<digits> for Twilio. A 10-digit number (how bookings store it) gets the country code."""
+    raw = (raw or "").strip()
+    digits = "".join(c for c in raw if c.isdigit())
+    if len(digits) < 8:
+        return ""
+    if raw.startswith("+"):
+        return "+" + digits
+    if len(digits) == 10:
+        return f"+{country}{digits}"
+    if len(digits) == 11 and digits.startswith("0"):
+        return f"+{country}{digits[1:]}"
+    return "+" + digits
+
+
+async def place_call(settings: Settings, *, to: str, from_: str, query: dict[str, str]) -> str:
+    """Ring `to` from our number; when they answer, the voice webhook (with `query` added to
+    its URL) connects them to the agent. Returns the call SID."""
+    from urllib.parse import urlencode
+
+    sid, token = credentials(settings)
+    data = await _call(
+        sid,
+        token,
+        "POST",
+        "/Calls.json",
+        data={
+            "To": to,
+            "From": from_,
+            "Url": voice_url(settings) + "?" + urlencode(query),
+            "Method": "POST",
+            "StatusCallback": status_url(settings),
+            "StatusCallbackMethod": "POST",
+        },
+    )
+    return str(data.get("sid", ""))

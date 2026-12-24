@@ -1463,6 +1463,8 @@ export interface components {
             booked_via_call: string | null;
             /** Call Id */
             call_id: number | null;
+            /** Reminder Status */
+            reminder_status?: string | null;
             /**
              * Created At
              * Format: date-time
