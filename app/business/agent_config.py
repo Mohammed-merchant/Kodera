@@ -77,7 +77,7 @@ class AgentConfig(BaseModel):
     escalation_rules: list[str] | None = Field(None, max_length=20)
     fallback: Literal["take_message", "transfer", "end_politely"] | None = None
     max_call_seconds: int | None = Field(None, ge=60, le=1800)
-    recording: bool | None = None
+    recording: bool | None = None  # None = on (see records()); False = the client turned it off
 
     @field_validator("emergency_number")
     @classmethod
@@ -166,6 +166,14 @@ def merge(
             out[key] = value
     validated = AgentConfig.model_validate(out)  # raises on a bad value
     return validated.model_dump(exclude_none=True)
+
+
+RECORDING_NOTICE = "This call may be recorded. "
+
+
+def records(cfg: AgentConfig) -> bool:
+    """Calls are recorded (and callers told so) unless the client switched it off."""
+    return cfg.recording is not False
 
 
 def _offset_minutes(tz_name: str) -> int | None:

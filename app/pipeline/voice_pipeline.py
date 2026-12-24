@@ -525,8 +525,8 @@ async def run_call(
         greeting = BUSY_LINE
     elif legacy:  # the original clinic greeting (languages, doctors), plus the recording notice
         greeting = build_greeting(settings, language, greeting_doctors(settings, doctors))
-        if cfg.recording:
-            greeting = "This call may be recorded. " + greeting
+        if agent_config.records(cfg):
+            greeting = agent_config.RECORDING_NOTICE + greeting
     else:
         greeting = compiled.greeting
     # A reminder call we placed (app/services/reminders.py): open with the appointment.
@@ -537,6 +537,8 @@ async def run_call(
     )
     if reminder is not None:
         greeting = reminders.greeting(reminder, settings)
+        if agent_config.records(cfg):
+            greeting = agent_config.RECORDING_NOTICE + greeting
     greeting_pcm = greeting_audio.cached_greeting(greeting)
     if greeting_pcm is None and reminder is None:  # e.g. new doctor list: spoken live, cached
         _remember = asyncio.create_task(greeting_audio.remember(settings, greeting))
@@ -606,7 +608,7 @@ async def run_call(
     )
     denoiser = Denoiser(8_000, settings.noise_keep) if settings.noise_suppression else None
     gate = VoiceGate(8_000, settings.voice_gate_margin_db) if settings.voice_gate else None
-    tap = CallTap() if cfg.recording else None
+    tap = CallTap() if agent_config.records(cfg) else None
     phone = ExotelSocket(ws, stream_sid, denoiser, gate, tap=tap, wire=WIRES[provider])
     session.input.audio = phone.audio_input
     session.output.audio = phone.audio_output

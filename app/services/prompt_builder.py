@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
+from app.business import agent_config
 from app.business.agent_config import AgentConfig, render_override
 from app.business.appointments import describe_hours, schedule_from_settings
 from app.core.config import Settings
@@ -331,8 +332,8 @@ def build(
         text += live + "\n"
     raw = cfg.greeting or (settings.agent_greeting if legacy else tpl["default_greeting"])
     greeting = raw.replace("{clinic}", settings.clinic_name).replace("{name}", settings.agent_name)
-    if cfg.recording:
-        greeting = "This call may be recorded. " + greeting
+    if agent_config.records(cfg):
+        greeting = agent_config.RECORDING_NOTICE + greeting
     return Compiled(
         text=text,
         tools=tools,

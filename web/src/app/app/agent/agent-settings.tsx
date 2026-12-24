@@ -414,7 +414,7 @@ function Hours({ cfg, set, write, errors }: SectionProps) {
             <Select disabled={!write} value={String(cfg.max_call_seconds ?? 420)} onValueChange={(v) => set("max_call_seconds", Number(v))} options={LENGTHS} />
           </Field>
           <Switch label="Record calls" description="Callers hear “This call may be recorded.” Recordings appear with each call."
-            disabled={!write} checked={!!cfg.recording} onCheckedChange={(v) => set("recording", v)} />
+            disabled={!write} checked={cfg.recording !== false} onCheckedChange={(v) => set("recording", v)} />
           <Switch label="Reminder calls" description="The agent calls each patient before their appointment. They can confirm, cancel or pick another time. Needs a Twilio number."
             disabled={!write} checked={!!cfg.reminder_calls} onCheckedChange={(v) => set("reminder_calls", v)} />
           {cfg.reminder_calls && (

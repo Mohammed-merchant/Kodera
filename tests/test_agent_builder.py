@@ -375,3 +375,16 @@ def test_client_name_from_dashboard_is_spoken() -> None:
     assert own.clinic_name == "Own Name"
     assert agent_config.apply(base, {}, tenant_name="  ").clinic_name == "Env Clinic"
     assert agent_config.apply(base, {}).clinic_name == "Env Clinic"
+
+
+def test_calls_are_recorded_unless_switched_off() -> None:
+    """Recording is on by default, with the notice first; a client can switch it off."""
+    assert agent_config.records(agent_config.clean({}))
+    assert agent_config.records(agent_config.clean({"recording": True}))
+    assert not agent_config.records(agent_config.clean({"recording": False}))
+    on = prompt_builder.build(_settings(), agent_config.clean({}), "real_estate", NO_LAYERS, NOW)
+    assert on.greeting.startswith("This call may be recorded. ")
+    off = prompt_builder.build(
+        _settings(), agent_config.clean({"recording": False}), "real_estate", NO_LAYERS, NOW
+    )
+    assert not off.greeting.startswith("This call may be recorded.")
