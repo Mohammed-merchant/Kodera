@@ -40,6 +40,7 @@ type Config = {
   languages?: ("en" | "hi" | "gu")[];
   actions?: string[];
   transfer_number?: string;
+  emergency_number?: string;
   escalation_rules?: string[];
   fallback?: "take_message" | "transfer" | "end_politely";
   max_call_seconds?: number;
@@ -437,6 +438,10 @@ function Actions({ cfg, set, write, errors, template }: SectionProps & { templat
           <Field label="Then it should">
             <Select disabled={!write} value={cfg.fallback ?? "take_message"} onValueChange={(v) => set("fallback", v as Config["fallback"])} options={FALLBACKS} />
           </Field>
+          <Field label="Emergency number (doctor)" optional error={errors.emergency_number}
+            help="When a caller describes an emergency, the agent moves the call to this phone at once. Empty: the team number below is used. With neither, callers are told to call 108.">
+            <Input type="tel" disabled={!write} maxLength={32} placeholder="+91 98765 43210" value={cfg.emergency_number ?? ""} onChange={(e) => set("emergency_number", e.target.value)} />
+          </Field>
           <Field label="Team phone number" optional error={errors.transfer_number} help="Shared with callers who ask for a person.">
             <Input type="tel" disabled={!write} maxLength={32} value={cfg.transfer_number ?? ""} onChange={(e) => set("transfer_number", e.target.value)} />
           </Field>
@@ -580,7 +585,7 @@ function Versions({ data, publishable }: { data: AgentData; publishable: boolean
 const FIELD_LABEL: Record<string, string> = {
   instructions: "Instructions", greeting: "Greeting", faqs: "FAQs", actions: "Actions", open_days: "Open days", sessions: "Sessions",
   languages: "Languages", recording: "Recording", template: "Business type", tone: "Tone", knowledge: "Other facts", pricing: "Prices",
-  address: "Address", transfer_number: "Team number", escalation_rules: "Hand-over rules", fallback: "When it cannot help",
+  address: "Address", transfer_number: "Team number", emergency_number: "Emergency number", escalation_rules: "Hand-over rules", fallback: "When it cannot help",
   max_call_seconds: "Longest call", slot_minutes: "Appointment length", timezone: "Time zone", agent_name: "Agent name",
 };
 

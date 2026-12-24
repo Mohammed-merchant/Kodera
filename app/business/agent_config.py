@@ -69,10 +69,23 @@ class AgentConfig(BaseModel):
     faqs: list[FAQ] | None = Field(None, max_length=50)
     actions: list[Action] | None = None
     transfer_number: str | None = Field(None, max_length=32)
+    # Emergencies are moved to this phone during the call (app/services/emergency.py).
+    emergency_number: str | None = Field(None, max_length=32)
     escalation_rules: list[str] | None = Field(None, max_length=20)
     fallback: Literal["take_message", "transfer", "end_politely"] | None = None
     max_call_seconds: int | None = Field(None, ge=60, le=1800)
     recording: bool | None = None
+
+    @field_validator("emergency_number")
+    @classmethod
+    def _emergency(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        digits = sum(c.isdigit() for c in v)
+        if v and (digits < 8 or any(c not in "+0123456789 ()-" for c in v)):
+            raise ValueError(
+                "enter the doctor's phone number with country code, e.g. +91 98765 43210"
+            )
+        return v or None
 
     @field_validator("open_days")
     @classmethod
@@ -110,7 +123,7 @@ class AgentConfig(BaseModel):
 CLIENT_FIELDS = frozenset({
     "agent_name", "business_name", "contact_person", "greeting", "address", "pricing",
     "knowledge", "open_days", "sessions", "slot_minutes", "timezone", "template",
-    "instructions", "languages", "voice", "faqs", "actions", "transfer_number",
+    "instructions", "languages", "voice", "faqs", "actions", "transfer_number", "emergency_number",
     "escalation_rules", "fallback", "max_call_seconds", "recording", "tone",
 })  # fmt: skip
 ALL_FIELDS = frozenset(AgentConfig.model_fields)

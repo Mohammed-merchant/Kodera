@@ -49,7 +49,10 @@ def build_tools(
     recorder: Any = None,
     backend: BookingBackend | None = None,
     allowed: tuple[str, ...] | None = None,
+    transfer: Any = None,
 ) -> list[Any]:
+    """transfer: app/services/emergency.make_transfer's function. Given, the agent gets the
+    transfer_to_doctor tool whatever the allowed list says (it is a safety feature)."""
     """The tools as LiveKit function tools. Each returns JSON text for the model to read."""
     # Imported here so the rest of the app does not load LiveKit.
     from livekit.agents import function_tool
@@ -375,6 +378,33 @@ def build_tools(
             )
         return {"ok": True, "message": "A team member will call back shortly. Tell the caller so."}
 
+    @guarded
+    async def transfer_to_doctor(reason: str) -> dict[str, Any]:
+        """EMERGENCY ONLY: move this call to the doctor's phone right now.
+
+        Args:
+            reason: A few words on what is wrong (for example chest pain, heavy bleeding).
+        """
+        ok = bool(transfer) and await transfer(reason)
+        if recorder is not None:
+            await recorder.add_event(
+                "message",
+                ok=True,
+                name="",
+                message=f"URGENT: {'moved to the doctor' if ok else 'transfer failed'}: "
+                f"{reason.strip()[:300]}",
+            )
+        if ok:
+            return {
+                "ok": True,
+                "message": "The call is being moved to the doctor. Say nothing more.",
+            }
+        return {
+            "ok": False,
+            "message": "The doctor's phone could not be reached. Tell the caller to call 108 "
+            "for an ambulance now or go to the nearest emergency room.",
+        }
+
     every = {
         "check_available_slots": check_available_slots,
         "book_appointment": book_appointment,
@@ -387,4 +417,7 @@ def build_tools(
     }
     # No list: the original clinic set (new actions only when a client enables them).
     names = allowed if allowed is not None else tuple(list(every)[:5])
+    if transfer is not None:
+        names = (*names, "transfer_to_doctor")
+    every["transfer_to_doctor"] = transfer_to_doctor
     return [every[n] for n in dict.fromkeys(names) if n in every]

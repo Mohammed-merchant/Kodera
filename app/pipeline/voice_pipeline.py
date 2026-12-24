@@ -34,7 +34,7 @@ from app.pipeline import greeting as greeting_audio
 from app.pipeline.call_recorder import CallRecorder
 from app.pipeline.prompts import build_greeting, build_system_prompt, language_rule
 from app.pipeline.recording import CallTap
-from app.services import prompt_builder
+from app.services import emergency, prompt_builder
 
 log = structlog.get_logger(__name__)
 
@@ -539,9 +539,13 @@ async def run_call(
     _prefetch = asyncio.create_task(prefetch_hms(booking_settings))
     # An untouched clinic keeps its original five tools; others get exactly their actions.
     allowed = None if legacy and cfg.actions is None and mode == "normal" else compiled.tools
+    # Emergencies go straight to the doctor's phone (Twilio calls with a number set).
+    transfer = emergency.make_transfer(
+        booking_settings, cfg, provider=provider, call_sid=call_sid, our_number=called_number
+    )
     tools = build_tools(
         booking_settings, session_factory, caller_number=caller_number, call_sid=call_sid,
-        recorder=recorder, allowed=allowed,
+        recorder=recorder, allowed=allowed, transfer=transfer,
     )  # fmt: skip
     recorder.medical_guard = "no_medical_advice" in compiled.guard_rules
     if tenant.live_version_id:
@@ -557,7 +561,9 @@ async def run_call(
     agent = _agent_cls()(
         recorder=recorder,
         filler=filler,
-        instructions=compiled.text + language_rule(language),
+        instructions=compiled.text
+        + (emergency.RULE if transfer else emergency.NO_TRANSFER_RULE)
+        + language_rule(language),
         chat_ctx=chat_ctx,
         tools=tools,
     )

@@ -136,3 +136,32 @@ async def point_to_us(settings: Settings, number: str) -> AccountNumber:
         name=str(updated.get("friendly_name", "")),
         voice_url=str(updated.get("voice_url") or ""),
     )
+
+
+def transfer_twiml(to: str, caller_id: str, say: str) -> str:
+    """Say one line, then ring `to`. caller_id: our Twilio number (Twilio needs one of ours)."""
+    from twilio.twiml.voice_response import VoiceResponse
+
+    response = VoiceResponse()
+    if say:
+        response.say(say)
+    dial = response.dial(caller_id=caller_id or None, timeout=30)
+    dial.number(to)
+    # The doctor did not answer: say so before Twilio hangs up.
+    response.say("The doctor could not be reached. If this is an emergency, call 108 now.")
+    return str(response)
+
+
+async def transfer_call(
+    settings: Settings, call_sid: str, to: str, caller_id: str, say: str
+) -> None:
+    """Move a live call off the AI and onto `to`. The media stream ends; the call goes on."""
+    sid, token = credentials(settings)
+    await _call(
+        sid,
+        token,
+        "POST",
+        f"/Calls/{call_sid}.json",
+        data={"Twiml": transfer_twiml(to, caller_id, say)},
+    )
+    log.info("twilio_call_transferred", call_sid=call_sid)
