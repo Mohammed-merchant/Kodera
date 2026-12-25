@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     # Encryption at rest of recordings, knowledge files and stored secrets (app/core/crypto.py).
     # 32 random bytes, URL-safe base64. Empty = not encrypted. Losing it loses that data.
     data_encryption_key: SecretStr = SecretStr("")
+    # Online payments (app/services/billing.py). Test keys (rzp_test_...) need no KYC.
+    # The webhook secret is the one typed when adding the webhook in the Razorpay dashboard.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: SecretStr = SecretStr("")
+    razorpay_webhook_secret: SecretStr = SecretStr("")
     # Outgoing e-mail (invitations, password resets, call notifications). Empty host = e-mails
     # are only logged. Port 587 uses STARTTLS, 465 uses TLS from the start.
     smtp_host: str = ""

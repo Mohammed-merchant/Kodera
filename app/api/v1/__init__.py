@@ -15,6 +15,7 @@ from app.api.v1 import (
     admin_platform,
     admin_tenants,
     auth,
+    checkout,
     demo_requests,
     errors,
     tenant,
@@ -49,6 +50,7 @@ def build() -> FastAPI:
     api.include_router(tenant_more.media)
     api.include_router(demo_requests.public)
     api.include_router(demo_requests.router)
+    api.include_router(checkout.router)
 
     open_docs = get_settings().app_env != "production"
 

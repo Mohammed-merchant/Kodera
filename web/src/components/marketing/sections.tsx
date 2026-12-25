@@ -65,8 +65,9 @@ export function PricingCards() {
             ))}
           </ul>
           <Button asChild size="lg" variant={p.featured ? "primary" : "secondary"} className="mt-auto">
-            <Link href={`/demo?plan=${p.key}`}>Start with {p.name}</Link>
+            <Link href={`/checkout?plan=${p.key}`}>Start with {p.name}</Link>
           </Button>
+          <Link href={`/demo?plan=${p.key}`} className="-mt-3 text-center text-sm text-ink-3 underline-offset-4 hover:text-ink hover:underline">or book a free demo first</Link>
         </article>
       ))}
     </div>

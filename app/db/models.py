@@ -84,6 +84,8 @@ class Plan(Base):
     overage_rate: Mapped[int] = mapped_column(Integer, default=0)  # minor units per minute
     features: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # The same plan in Razorpay (app/services/billing.py creates it on first checkout).
+    razorpay_plan_id: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = _created()
 
 
@@ -383,6 +385,7 @@ class Invoice(Base):
     currency: Mapped[str] = mapped_column(String(3), default="INR")
     status: Mapped[str] = mapped_column(String(12), default="draft")  # draft|open|paid|void
     pdf_key: Mapped[str] = mapped_column(String(300), default="")
+    payment_id: Mapped[str | None] = mapped_column(String(40), unique=True)  # Razorpay pay_...
     created_at: Mapped[datetime] = _created()
 
 
@@ -599,3 +602,28 @@ class DemoRequest(Base):
     status: Mapped[str] = mapped_column(String(20), default="new")  # new|contacted|won|lost
     ip: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = _created()
+
+
+class Subscription(Base):
+    """A paid plan bought on the website (Razorpay). The client and its owner's account are
+    created when the first payment is confirmed (app/services/billing.py)."""
+
+    __tablename__ = "subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    razorpay_subscription_id: Mapped[str] = mapped_column(String(40), unique=True)
+    plan_key: Mapped[str] = mapped_column(String(32))
+    # created | authenticated | active | pending | halted | cancelled | completed
+    status: Mapped[str] = mapped_column(String(20), default="created")
+    tenant_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tenants.id", ondelete="SET NULL"), unique=True
+    )
+    business_name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str] = mapped_column(String(32), default="")
+    industry: Mapped[str] = mapped_column(String(40), default="other")
+    current_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )

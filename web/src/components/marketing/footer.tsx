@@ -9,7 +9,7 @@ export function MarketingFooter() {
   const cols = [
     { title: "Product", links: [["How it works", "/#how"], ["Features", "/#features"], ["Pricing", "/pricing"], ["Book a demo", "/demo"]] },
     { title: "Industries", links: INDUSTRIES.slice(0, 6).map((i) => [i.name, `/industries/${i.slug}`]) },
-    { title: "Company", links: [["Privacy", "/privacy"], ["Terms", "/terms"], ["Sign in", "/login"], ["Contact", `mailto:${BRAND.salesEmail}`]] },
+    { title: "Company", links: [["Contact", "/contact"], ["Privacy", "/privacy"], ["Terms", "/terms"], ["Refunds & cancellation", "/refund"], ["Sign in", "/login"]] },
   ];
   return (
     <footer className="border-t border-border bg-surface">
