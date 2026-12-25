@@ -46,7 +46,8 @@ export function DemoForm() {
       const source = [window.location.pathname, plan && `plan=${plan}`, ...["utm_source", "utm_medium", "utm_campaign"].map((k) => params.get(k) && `${k}=${params.get(k)}`)]
         .filter(Boolean).join(" ").slice(0, 200);
       const res = await fetch("/api/v1/public/demo-requests", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...v, source }),
+        // The skip header only matters when the API sits behind a free ngrok tunnel (development).
+        method: "POST", headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "1" }, body: JSON.stringify({ ...v, source }),
       });
       if (res.ok) { setDone(true); return; }
       const body = await res.json().catch(() => null);
