@@ -4,10 +4,12 @@
 #   call app + worker + Postgres + Redis in Docker, app on 127.0.0.1:8000
 #   dashboards (web) + Caddy (HTTP) on 127.0.0.1:8090: /admin, /app -> web; /api, /ws, webhooks -> app
 #   ngrok: https://<NGROK_URL> -> 127.0.0.1:8090
-#   database: restored from the last backup, then backed up every 30 minutes
+#   database and recordings: restored from the last encrypted backup, then backed up (database
+#   every 30 minutes, files nightly), always encrypted (scripts/e2e_backup.sh)
 #
 # Expects /root/kodera-secrets/ with: app.env, ngrok.env (NGROK_AUTHTOKEN, NGROK_URL),
-# optional backup.env (E2E Object Storage) and optional restore.sql.gz.
+# optional backup.env (E2E Object Storage), optional restore.sql.gz.gpg and restore-files.tar.gpg
+# (encrypted with BACKUP_PASSPHRASE of app.env; an old unencrypted restore.sql.gz also works).
 # Safe to run again: finished steps are skipped.
 set -Eeuo pipefail
 trap 'echo "FAILED near line $LINENO" >&2' ERR
@@ -39,7 +41,7 @@ for _ in $(seq 1 120); do
 done
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq git curl ca-certificates psmisc cron iptables >/dev/null
+apt-get install -y -qq git curl ca-certificates psmisc cron iptables gnupg >/dev/null
 # Docker now, before the model server setup starts its own apt-get in the background.
 if ! command -v docker >/dev/null; then curl -fsSL https://get.docker.com | sh >/dev/null; fi
 systemctl enable --now docker >/dev/null 2>&1 || true
@@ -86,16 +88,28 @@ done
 say "6/8  Database"
 PGU=$(envval POSTGRES_USER .env); PGD=$(envval POSTGRES_DB .env)
 psql_q() { "${COMPOSE[@]}" exec -T postgres psql -qtA -U "$PGU" -d "$PGD" "$@"; }
+# An encrypted backup (.gpg, BACKUP_PASSPHRASE) or an old unencrypted one, to stdout.
+unpack() {
+  case "$1" in
+    *.gpg)
+      local pass; pass=$(envval BACKUP_PASSPHRASE "$APP/.env")
+      [ -n "$pass" ] || die "BACKUP_PASSPHRASE is missing from app.env: cannot open $1"
+      printf '%s' "$pass" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 -d "$1" ;;
+    *) cat "$1" ;;
+  esac
+}
 tables=$(psql_q -c "select count(*) from information_schema.tables where table_schema='public'")
 if [ "$tables" = 0 ]; then
   DUMP=""
-  if [ -f "$SECRETS/backup.env" ]; then
-    bash "$APP/scripts/e2e_backup.sh" fetch "/root/backups/restore.sql.gz" && DUMP=/root/backups/restore.sql.gz || true
+  if [ -f "$SECRETS/backup.env" ] && bash "$APP/scripts/e2e_backup.sh" fetch /root/backups/fetched; then
+    [ -s /root/backups/fetched/db-latest.sql.gz.gpg ] && DUMP=/root/backups/fetched/db-latest.sql.gz.gpg
+    [ -s /root/backups/fetched/files-latest.tar.gpg ] && cp /root/backups/fetched/files-latest.tar.gpg "$SECRETS/restore-files.tar.gpg"
   fi
+  if [ -z "$DUMP" ] && [ -s "$SECRETS/restore.sql.gz.gpg" ]; then DUMP="$SECRETS/restore.sql.gz.gpg"; fi
   if [ -z "$DUMP" ] && [ -s "$SECRETS/restore.sql.gz" ]; then DUMP="$SECRETS/restore.sql.gz"; fi
   if [ -n "$DUMP" ]; then
     echo "restoring $DUMP ($(du -h "$DUMP" | cut -f1))"
-    gunzip -c "$DUMP" | psql_q -v ON_ERROR_STOP=1 >/dev/null
+    unpack "$DUMP" | gunzip -c | psql_q -v ON_ERROR_STOP=1 >/dev/null
     echo "restored: $(psql_q -c 'select count(*) from appointments') appointments"
   else
     echo "no backup found: starting with an empty database"
@@ -114,6 +128,12 @@ if [ "$RW_USER" != "$PGU" ]; then
   printf '%s\n' "$RW_PW" | "${COMPOSE[@]}" run --rm -T --no-deps app python -m app.cli create-app-role "$RW_USER"
 fi
 "${COMPOSE[@]}" up -d app worker web caddy
+# Recordings and files from the last backup, when this server has none yet.
+if [ -s "$SECRETS/restore-files.tar.gpg" ] && \
+   [ -z "$("${COMPOSE[@]}" exec -T app sh -c 'ls -A /app/data/storage 2>/dev/null')" ]; then
+  unpack "$SECRETS/restore-files.tar.gpg" | "${COMPOSE[@]}" exec -T app tar -x -C /app/data/storage
+  echo "restored $("${COMPOSE[@]}" exec -T app sh -c 'find /app/data/storage -type f | wc -l') files"
+fi
 
 say "Monitoring: Grafana on 127.0.0.1:3000 (laptop: .\scripts\grafana.ps1 <ip>)"
 mkdir -p monitoring/secrets
@@ -122,9 +142,10 @@ chmod 644 monitoring/secrets/llm_key   # read by the Prometheus container (nobod
 grep -q '^GRAFANA_ADMIN_PASSWORD=' .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)" >> .env
 "${COMPOSE[@]}" up -d prometheus loki alloy node-exporter grafana
 
-say "7/8  Backups every 30 minutes"
+say "7/8  Encrypted backups: database every 30 minutes, recordings and files nightly"
 cat > /etc/cron.d/kodera-backup <<EOF
 */30 * * * * root bash $APP/scripts/e2e_backup.sh >> $LOG/backup.log 2>&1
+10 3 * * * root bash $APP/scripts/e2e_backup.sh files >> $LOG/backup.log 2>&1
 EOF
 chmod 644 /etc/cron.d/kodera-backup
 systemctl enable --now cron >/dev/null 2>&1 || true

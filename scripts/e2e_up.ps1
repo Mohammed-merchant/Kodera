@@ -2,7 +2,10 @@
 #
 #   .\scripts\e2e_up.ps1 164.52.192.143              # new server: restores the last backup
 #   .\scripts\e2e_up.ps1 164.52.192.143 -FromVps     # first time: copy the database from AWS
-#   .\scripts\e2e_up.ps1 164.52.192.143 -Pull        # only download the latest backup here
+#   .\scripts\e2e_up.ps1 164.52.192.143 -Pull        # only download the latest backups here
+#
+# Backups are always encrypted (BACKUP_PASSPHRASE in .env.e2e) and kept in C:\KoderaBackups,
+# outside OneDrive (patient data must not sync to a personal cloud). -BackupDir changes it.
 #
 # Before it, once per new server, put this laptop's key on it (asks for the root password):
 #   type C:\Users\moham\.ssh\id_ed25519.pub | ssh root@IP "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
@@ -14,15 +17,17 @@ param(
     [switch]$FromVps,
     [switch]$Pull,
     [string]$VpsKey = "C:\Users\moham\Downloads\ssh.pem",
-    [string]$Vps = "ubuntu@16.178.65.89"
+    [string]$Vps = "ubuntu@16.178.65.89",
+    [string]$BackupDir = "C:\KoderaBackups"
 )
 $ErrorActionPreference = "Continue"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $target = "root@$Ip"
 $opts = @("-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=accept-new",
           "-o", "ServerAliveInterval=20")
-$backups = Join-Path $root "backups\e2e"
+$backups = $BackupDir
 New-Item -ItemType Directory -Force $backups | Out-Null
+$legacy = Join-Path $root "backups\e2e"   # unencrypted backups of older versions
 
 function Fail($msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
@@ -40,16 +45,22 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if ($Pull) {
-    Step "Downloading the latest backup"
-    ssh @opts $target "bash /root/kodera/scripts/e2e_backup.sh"
-    scp @opts "${target}:/root/backups/db-latest.sql.gz" (Join-Path $backups "db-latest.sql.gz")
-    if ($LASTEXITCODE -ne 0) { Fail "download failed" }
-    Write-Host "Saved to $backups\db-latest.sql.gz"
+    Step "Making and downloading encrypted backups (database, recordings and files)"
+    ssh @opts $target "bash /root/kodera/scripts/e2e_backup.sh && bash /root/kodera/scripts/e2e_backup.sh files"
+    if ($LASTEXITCODE -ne 0) { Fail "the backup failed on the server" }
+    foreach ($f in "db-latest.sql.gz.gpg", "files-latest.tar.gpg") {
+        scp @opts "${target}:/root/backups/$f" (Join-Path $backups $f)
+        if ($LASTEXITCODE -ne 0) { Fail "download of $f failed" }
+    }
+    Write-Host "Saved to $backups (encrypted: db-latest.sql.gz.gpg, files-latest.tar.gpg)"
     exit 0
 }
 
 foreach ($f in ".env.e2e", ".env.e2e.ngrok") {
     if (-not (Test-Path (Join-Path $root $f))) { Fail "$f is missing in $root" }
+}
+if (-not (Select-String -Path (Join-Path $root ".env.e2e") -Pattern '^BACKUP_PASSPHRASE=.{16,}' -Quiet)) {
+    Fail "BACKUP_PASSPHRASE (16+ characters) is missing in .env.e2e: backups are always encrypted"
 }
 
 $dump = $null
@@ -61,9 +72,13 @@ if ($FromVps) {
     $dump = Join-Path $backups "from-vps.sql.gz"
     scp -i $VpsKey -o IdentitiesOnly=yes -o BatchMode=yes "${Vps}:/tmp/kodera-db.sql.gz" $dump
     if ($LASTEXITCODE -ne 0) { Fail "could not download the database" }
-} elseif (Test-Path (Join-Path $backups "db-latest.sql.gz")) {
-    $dump = Join-Path $backups "db-latest.sql.gz"   # used only when Object Storage has none
+} elseif (Test-Path (Join-Path $backups "db-latest.sql.gz.gpg")) {
+    $dump = Join-Path $backups "db-latest.sql.gz.gpg"   # used only when Object Storage has none
+} elseif (Test-Path (Join-Path $legacy "db-latest.sql.gz")) {
+    $dump = Join-Path $legacy "db-latest.sql.gz"   # an unencrypted backup of an older version
 }
+$filesDump = Join-Path $backups "files-latest.tar.gpg"
+if (-not (Test-Path $filesDump)) { $filesDump = $null }
 
 Step "Uploading settings"
 ssh @opts $target "mkdir -p /root/kodera-secrets && chmod 700 /root/kodera-secrets"
@@ -75,7 +90,12 @@ foreach ($k in $files.Keys) {
         if ($LASTEXITCODE -ne 0) { Fail "upload of $k failed" }
     }
 }
-if ($dump) { scp @opts $dump "${target}:/root/kodera-secrets/restore.sql.gz" }
+if ($dump) {
+    $name = if ($dump.EndsWith(".gpg")) { "restore.sql.gz.gpg" } else { "restore.sql.gz" }
+    scp @opts $dump "${target}:/root/kodera-secrets/$name"
+    if ($FromVps) { Remove-Item $dump -Force }   # an unencrypted copy: not kept on this laptop
+}
+if ($filesDump) { scp @opts $filesDump "${target}:/root/kodera-secrets/restore-files.tar.gpg" }
 scp @opts (Join-Path $root "scripts\e2e_server.sh") "${target}:/root/e2e_server.sh"
 ssh @opts $target "chmod 600 /root/kodera-secrets/*"
 
