@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarDays,
   CreditCard,
+  Eye,
   Flag,
   Gauge,
   Hash,
@@ -74,6 +75,7 @@ export const APP_NAV: NavSection[] = [
     items: [
       { href: "/app/integrations", label: "Integrations", icon: Plug, keywords: "notifications email webhook whatsapp sms calendar crm" },
       { href: "/app/team", label: "Team", icon: Users, keywords: "members invite roles", permission: "members:read" },
+      { href: "/app/access-log", label: "Access log", icon: Eye, keywords: "audit hipaa privacy who viewed", permission: "access_log:read" },
       { href: "/app/billing", label: "Billing & usage", icon: CreditCard, keywords: "plan invoices minutes", permission: "billing:read" },
       { href: "/app/settings", label: "Account", icon: Settings, keywords: "profile security password" },
     ],

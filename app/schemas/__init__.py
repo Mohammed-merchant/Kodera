@@ -246,6 +246,7 @@ class AuditOut(Model):
     action: str
     target: str
     data: dict[str, object]
+    ip: str = ""
 
 
 # ---------- calls, appointments, contacts ----------

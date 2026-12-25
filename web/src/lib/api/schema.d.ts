@@ -1389,6 +1389,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenant/access-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Access Log
+         * @description Who looked at this client's patient data: calls and transcripts, recordings, patients,
+         *     appointments, live calls, exports. Newest first. Owners only.
+         */
+        get: operations["access_log_tenant_access_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tenant/exports/calls.csv": {
         parameters: {
             query?: never;
@@ -1499,7 +1520,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Serve Media */
+        /**
+         * Serve Media
+         * @description A signed link's file, decrypted on the way out. Byte ranges work (the player seeks).
+         */
         get: operations["serve_media_media__key__get"];
         put?: never;
         post?: never;
@@ -1630,6 +1654,11 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+            /**
+             * Ip
+             * @default
+             */
+            ip: string;
         };
         /** BasePromptIn */
         BasePromptIn: {
@@ -5529,6 +5558,39 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    access_log_tenant_access_log_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOut_AuditOut_"];
                 };
             };
             /** @description Validation Error */

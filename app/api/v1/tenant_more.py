@@ -10,21 +10,24 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.api.v1.auth import Public
-from app.api.v1.deps import Factory, Principal, Scope, SettingsDep, require
+from app.api.v1.deps import Factory, Page, Principal, Scope, SettingsDep, paging, require
 from app.api.v1.errors import ApiError, not_found
 from app.business import tenants as call_routing
-from app.db.models import Call, Contact, Invoice, Plan, Tenant
+from app.db.models import AuditLog, Call, Contact, Invoice, Plan, Tenant
+from app.repositories import page_of, sorted_by
+from app.schemas import AuditOut, PageOut
 from app.services import audit, storage, usage
 
 router = APIRouter(prefix="/tenant", tags=["tenant"])
 media = APIRouter(tags=["media"])
 CanCalls = Annotated[Principal, require("calls:read")]
 CanContacts = Annotated[Principal, require("contacts:read")]
+CanAccessLog = Annotated[Principal, require("access_log:read")]
 
 
 def _aware(dt: datetime) -> datetime:
@@ -44,7 +47,12 @@ async def _tenant(factory: Factory, scope: Scope) -> Tenant:
 
 @router.get("/calls/{call_id}/recording")
 async def recording(
-    call_id: int, scope: Scope, factory: Factory, settings: SettingsDep, _: CanCalls
+    call_id: int,
+    scope: Scope,
+    factory: Factory,
+    settings: SettingsDep,
+    who: CanCalls,
+    request: Request,
 ) -> dict[str, Any]:
     async with factory() as session:
         call = await session.scalar(
@@ -54,11 +62,36 @@ async def recording(
         raise not_found("Call")
     if not call.recording_key or not storage.exists(settings, call.recording_key):
         raise ApiError(404, "no_recording", "This call was not recorded.")
+    await audit.viewed(factory, who, request, "phi.recording_played", f"call:{call.id}")
     return {
         "url": storage.signed_url(settings, call.recording_key),
         "duration_ms": call.recording_duration_ms,
         "channels": {"left": "caller", "right": "agent"},
     }
+
+
+@router.get("/access-log", response_model=PageOut[AuditOut])
+async def access_log(
+    scope: Scope,
+    factory: Factory,
+    who: CanAccessLog,
+    page: Annotated[Page, Depends(paging("-created_at"))],
+) -> PageOut[AuditOut]:
+    """Who looked at this client's patient data: calls and transcripts, recordings, patients,
+    appointments, live calls, exports. Newest first. Owners only."""
+    stmt = select(AuditLog).where(
+        AuditLog.tenant_id == scope.tenant_id,
+        or_(AuditLog.action.like("phi.%"), AuditLog.action.like("export.%")),
+    )
+    stmt = sorted_by(stmt, page.sort, {"created_at": AuditLog.created_at})
+    async with factory() as session:
+        rows, total = await page_of(session, stmt, page.offset, page.page_size)
+    return PageOut(
+        items=[AuditOut.model_validate(a) for a in rows],
+        total=total,
+        page=page.page,
+        page_size=page.page_size,
+    )
 
 
 @media.get("/media/{key:path}")

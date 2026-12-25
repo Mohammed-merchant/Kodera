@@ -15,16 +15,18 @@ const SIZE = 50;
 
 export default function AuditPage() {
   const [page, setPage] = useState(1);
+  const [phiOnly, setPhiOnly] = useState(false);
   const tenants = useTenants();
   const names = new Map(tenants.data?.items.map((t) => [t.id, t.name]));
   const log = useQuery({
-    queryKey: ["admin", "audit", page],
-    queryFn: () => unwrap(api.GET("/admin/audit", { params: { query: { page, page_size: SIZE } } })),
+    queryKey: ["admin", "audit", page, phiOnly],
+    queryFn: () => unwrap(api.GET("/admin/audit", { params: { query: { page, page_size: SIZE, action: phiOnly ? "phi." : "" } } })),
   });
   const pages = Math.max(1, Math.ceil((log.data?.total ?? 0) / SIZE));
   return (
     <>
-      <PageHeader title="Audit log" description="Every change in both dashboards, newest first." />
+      <PageHeader title="Audit log" description="Every change in both dashboards, and every look at patient data, newest first."
+        actions={<Button variant={phiOnly ? "primary" : "secondary"} onClick={() => { setPhiOnly(!phiOnly); setPage(1); }}>{phiOnly ? "Showing patient data views" : "Only patient data views"}</Button>} />
       <Panel flush>
         {log.error ? <ErrorState error={log.error} onRetry={() => log.refetch()} /> : (
           <DataTable
@@ -40,6 +42,7 @@ export default function AuditPage() {
               { key: "c", header: "Client", cell: (a) => (a.tenant_id ? names.get(a.tenant_id) ?? `#${a.tenant_id}` : "Platform") },
               { key: "a", header: "Action", cell: (a) => <span className="font-mono text-sm">{a.action}</span> },
               { key: "g", header: "Target", cell: (a) => <span className="font-mono text-sm text-ink-2">{a.target || "–"}</span> },
+              { key: "i", header: "From", cell: (a) => <span className="font-mono text-sm text-ink-3">{a.ip || "–"}</span> },
             ]}
           />
         )}

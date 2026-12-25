@@ -6,7 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -299,10 +299,22 @@ async def end_live_call(
 
 @router.get("/live/calls/{call_sid}/transcript")
 async def live_transcript(
-    call_sid: str, who: Annotated[Principal, require("platform:read")], redis: RedisDep
+    call_sid: str,
+    who: Annotated[Principal, require("platform:read")],
+    redis: RedisDep,
+    factory: Factory,
+    request: Request,
 ) -> dict[str, Any]:
     if not SID.match(call_sid):
         raise ApiError(422, "invalid_call", "Unknown call id.")
+    # A call in progress, listened to by platform staff (polled: one entry per 5 minutes).
+    async with factory() as session:
+        owner = await session.scalar(
+            select(Call.tenant_id).where(Call.provider_call_id == call_sid)
+        )
+    await audit.viewed(
+        factory, who, request, "phi.live_transcript_viewed", f"call:{call_sid}", tenant_id=owner
+    )
     _, turns_key, _ = keys(call_sid)
     try:
         raw = await redis.lrange(turns_key, 0, -1)

@@ -39,17 +39,26 @@ TENANT_PERMISSIONS = frozenset(
         "integrations:read",
         "integrations:write",
         "profile:write",
+        "access_log:read",  # who viewed patient data (owners only; app/services/audit.viewed)
     }
 )
 
-_READ_TENANT = frozenset(p for p in TENANT_PERMISSIONS if p.endswith(":read"))
+_READ_TENANT = frozenset(
+    p for p in TENANT_PERMISSIONS if p.endswith(":read") and p != "access_log:read"
+)
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "super_admin": PLATFORM_PERMISSIONS,
     "support": frozenset({"platform:read", "tenants:read", "impersonate"}),
     "tenant_owner": TENANT_PERMISSIONS,
     "tenant_manager": TENANT_PERMISSIONS
-    - {"members:write", "contacts:delete", "integrations:write", "profile:write"},
+    - {
+        "members:write",
+        "contacts:delete",
+        "integrations:write",
+        "profile:write",
+        "access_log:read",
+    },
     "tenant_viewer": _READ_TENANT,
 }
 

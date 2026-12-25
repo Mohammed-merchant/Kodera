@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -212,9 +212,12 @@ async def get_call(
     call_id: int,
     scope: Scope,
     factory: Factory,
-    _: CanCallsRead,
+    who: CanCallsRead,
+    request: Request,
 ) -> CallDetailOut:
     call = await _call(factory, scope, call_id)
+    # The call with its transcript and summary: patient data (access log).
+    await audit.viewed(factory, who, request, "phi.call_viewed", f"call:{call.id}")
     async with factory() as session:
         turns = (
             await session.scalars(
@@ -332,7 +335,8 @@ async def get_appointment(
     appt_id: int,
     scope: Scope,
     factory: Factory,
-    _: CanAppointmentsRead,
+    who: CanAppointmentsRead,
+    request: Request,
 ) -> AppointmentOut:
     async with factory() as session:
         row = await session.scalar(
@@ -342,6 +346,7 @@ async def get_appointment(
         )
     if row is None:
         raise not_found("Appointment")
+    await audit.viewed(factory, who, request, "phi.appointment_viewed", f"appointment:{row.id}")
     return AppointmentOut.model_validate(row)
 
 
@@ -471,10 +476,13 @@ async def get_contact(
     contact_id: int,
     scope: Scope,
     factory: Factory,
-    _: CanContactsRead,
+    who: CanContactsRead,
+    request: Request,
 ) -> ContactOut:
     async with factory() as session:
-        return ContactOut.model_validate(await _contact(session, scope, contact_id))
+        out = ContactOut.model_validate(await _contact(session, scope, contact_id))
+    await audit.viewed(factory, who, request, "phi.contact_viewed", f"contact:{contact_id}")
+    return out
 
 
 @router.post("/contacts", response_model=ContactOut, status_code=201)
