@@ -8,7 +8,8 @@ import { BRAND } from "@/content/brand";
 // title. The dashboards keep noindex from the root layout.
 export const metadata: Metadata = {
   metadataBase: new URL(BRAND.url),
-  title: { default: `${BRAND.name}: ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
+  // absolute: not run through the dashboards' "· Kodera" template of the root layout.
+  title: { absolute: `${BRAND.name}: ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
   description: BRAND.description,
   robots: { index: true, follow: true },
   openGraph: { siteName: BRAND.name, type: "website", title: `${BRAND.name}: ${BRAND.tagline}`, description: BRAND.description },
