@@ -1889,6 +1889,11 @@ export interface components {
              * @default false
              */
             two_factor: boolean;
+            /**
+             * Idle Minutes
+             * @default 0
+             */
+            idle_minutes: number;
         };
         /** MemberPatch */
         MemberPatch: {

@@ -31,6 +31,15 @@ RESET_MINUTES = 60
 REFRESH_GRACE_SECONDS = 30
 
 
+def idle_expired(settings: Settings, token: RefreshToken) -> bool:
+    """The session was not renewed for longer than an active browser ever leaves it: the
+    access token's life plus the idle limit (the browser renews while someone uses it)."""
+    if not settings.session_idle_minutes:
+        return False
+    limit = settings.access_token_minutes + settings.session_idle_minutes
+    return _aware(token.created_at) < _now() - timedelta(minutes=limit)  # type: ignore[operator]
+
+
 def two_factor_on(user: User) -> bool:
     """Two-step sign-in is set up and confirmed (not just started)."""
     return user.two_factor
@@ -206,6 +215,16 @@ async def refresh(
         assert row is not None
         if _aware(row.expires_at) < _now():  # type: ignore[operator]
             raise AuthError(401, "unauthenticated", "Session expired. Sign in again.")
+        if idle_expired(settings, row):
+            row.revoked_at = _now()
+            idle = True
+        else:
+            idle = False
+    if idle:  # committed above (the token is used up) before the error is raised
+        raise AuthError(401, "session_idle", "You were signed out after a while without activity.")
+    async with factory() as session, session.begin():
+        row = await session.get(RefreshToken, h)
+        assert row is not None
         user = await session.get(User, row.user_id)
         if user is None or not user.active:
             raise AuthError(401, "unauthenticated", "This account is no longer active.")

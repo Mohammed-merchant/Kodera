@@ -69,6 +69,11 @@ export function LoginForm() {
         animate={shake ? { x: [0, -6, 6, -4, 4, 0] } : undefined}
         transition={{ duration: 0.36 }}
       >
+        {!error && params.get("reason") === "idle" && (
+          <p role="status" className="rounded-md border border-border bg-sunken px-3 py-2.5 text-base text-ink-2">
+            You were signed out after a while without activity, to keep patient data private. Sign in again to continue.
+          </p>
+        )}
         {error && (
           <div role="alert" className="flex items-start gap-2 rounded-md border border-err/30 bg-err-soft px-3 py-2.5 text-base text-err">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />

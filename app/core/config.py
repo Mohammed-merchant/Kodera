@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     rate_llm_per_min: int = 14
     rate_tts_per_min: int = 10
     access_token_minutes: int = 15
+    # Automatic sign-out after this many minutes without using the dashboard (HIPAA automatic
+    # logoff). The browser signs out on time; the server refuses a session not renewed for
+    # access_token_minutes + this (a closed laptop). 0 = off.
+    session_idle_minutes: int = Field(15, ge=0, le=720)
     refresh_token_days: int = 14
     # Where the dashboards live (links in invitation and password-reset e-mails).
     dashboard_base_url: str = "http://localhost:3000"

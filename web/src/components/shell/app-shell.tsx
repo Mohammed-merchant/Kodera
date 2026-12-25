@@ -20,6 +20,7 @@ import { CommandPalette } from "./command-palette";
 import { Logo } from "./logo";
 import { isActive, type NavSection } from "./nav";
 import { AccountMenu } from "./account-menu";
+import { IdleGuard } from "./idle-guard";
 
 const COLLAPSE_KEY = "kd-sidebar-collapsed";
 
@@ -218,6 +219,7 @@ export function AppShell({
       </motion.div>
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} area={area} sections={sections} me={me} />
+      <IdleGuard minutes={me.idle_minutes ?? 0} />
     </div>
   );
 }

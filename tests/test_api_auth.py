@@ -204,3 +204,33 @@ async def test_old_scrypt_hash_is_upgraded_at_login(
     async with data() as s:
         user = await s.scalar(select(User).where(User.email == "viewer@a.dev"))
     assert user is not None and user.password_hash.startswith("$argon2id$")
+
+
+async def test_idle_session_is_signed_out(
+    web: httpx.AsyncClient, data: async_sessionmaker[AsyncSession]
+) -> None:
+    """Automatic sign-out: the dashboard knows the limit; a session not renewed for longer than
+    the access token's life plus the limit (a closed laptop) cannot be renewed."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from app.db.models import RefreshToken
+
+    r = await login(web, "owner@a.dev")
+    assert r.json()["idle_minutes"] == 15
+    assert (await web.get("/api/v1/auth/me")).json()["idle_minutes"] == 15
+    # 29 minutes since the last renewal: still fine (15 + 15 = 30).
+    async with data() as s, s.begin():
+        await s.execute(
+            update(RefreshToken).values(created_at=datetime.now(UTC) - timedelta(minutes=29))
+        )
+    assert (await web.post("/api/v1/auth/refresh", headers=csrf(web))).status_code == 200
+    # 31 minutes: signed out, and that token is used up.
+    async with data() as s, s.begin():
+        await s.execute(
+            update(RefreshToken).values(created_at=datetime.now(UTC) - timedelta(minutes=31))
+        )
+    r = await web.post("/api/v1/auth/refresh", headers=csrf(web))
+    assert r.status_code == 401 and r.json()["error"]["code"] == "session_idle"
+    assert (await web.post("/api/v1/auth/refresh", headers=csrf(web))).status_code == 401

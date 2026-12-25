@@ -134,7 +134,7 @@ async def login(
     except auth_service.AuthError as exc:
         raise _raise(exc) from exc
     set_session_cookies(response, request, settings, issued)
-    return await _me(factory, issued.user, issued.acting_tenant_id)
+    return await _me(factory, issued.user, issued.acting_tenant_id, settings.session_idle_minutes)
 
 
 @router.post("/refresh", response_model=Ok)
@@ -169,7 +169,9 @@ async def logout(request: Request, response: Response, factory: Factory, _: Publ
     return Ok()
 
 
-async def _me(factory: Factory, user: User, acting_tenant_id: int | None) -> MeOut:
+async def _me(
+    factory: Factory, user: User, acting_tenant_id: int | None, idle_minutes: int = 0
+) -> MeOut:
     tenant_id = user.tenant_id if user.scope == "tenant" else acting_tenant_id
     brief = None
     if tenant_id is not None:
@@ -192,16 +194,19 @@ async def _me(factory: Factory, user: User, acting_tenant_id: int | None) -> MeO
         permissions=sorted(ROLE_PERMISSIONS.get(role, ())),
         home="/admin" if user.scope == "platform" and not impersonating else "/app",
         two_factor=auth_service.two_factor_on(user),
+        idle_minutes=idle_minutes,
     )
 
 
 @router.get("/me", response_model=MeOut)
-async def me(principal: CurrentPrincipal, factory: Factory, response: Response) -> MeOut:
+async def me(
+    principal: CurrentPrincipal, factory: Factory, response: Response, settings: SettingsDep
+) -> MeOut:
     response.headers["Cache-Control"] = "no-store"
     async with factory() as session:
         user = await session.get(User, principal.user_id)
     assert user is not None
-    return await _me(factory, user, principal.tenant_id)
+    return await _me(factory, user, principal.tenant_id, settings.session_idle_minutes)
 
 
 @router.post("/password", response_model=Ok)
@@ -281,7 +286,7 @@ async def accept_invitation(
     )
     issued = await auth_service.issue(factory, settings, user, family=None, ip=_ip(request))
     set_session_cookies(response, request, settings, issued)
-    return await _me(factory, user, None)
+    return await _me(factory, user, None, settings.session_idle_minutes)
 
 
 @router.post("/password-reset", response_model=Ok)

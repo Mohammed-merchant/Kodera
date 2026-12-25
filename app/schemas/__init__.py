@@ -67,6 +67,7 @@ class MeOut(Model):
     permissions: list[str]
     home: Literal["/admin", "/app"]
     two_factor: bool = False  # two-step sign-in is on for this account
+    idle_minutes: int = 0  # the dashboard signs out after this long without activity (0 = never)
 
 
 class PasswordChangeIn(BaseModel):
