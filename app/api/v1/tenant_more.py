@@ -21,7 +21,7 @@ from app.business import tenants as call_routing
 from app.db.models import AuditLog, Call, Contact, Invoice, Plan, Tenant
 from app.repositories import page_of, sorted_by
 from app.schemas import AuditOut, PageOut
-from app.services import audit, storage, usage
+from app.services import audit, retention, storage, usage
 
 router = APIRouter(prefix="/tenant", tags=["tenant"])
 media = APIRouter(tags=["media"])
@@ -68,6 +68,45 @@ async def recording(
         "duration_ms": call.recording_duration_ms,
         "channels": {"left": "caller", "right": "agent"},
     }
+
+
+@router.post("/contacts/{contact_id}/erase")
+async def erase_patient(
+    contact_id: int,
+    scope: Scope,
+    factory: Factory,
+    settings: SettingsDep,
+    who: Annotated[Principal, require("patient_data:delete")],
+    request: Request,
+) -> dict[str, int]:
+    """Delete everything about this patient (by their phone number): recordings, transcripts
+    and details of their calls, their appointments and patient record. Cannot be undone.
+    Owners only. The log keeps that it happened and the counts, not the person."""
+    async with factory() as session:
+        contact = await session.scalar(
+            select(Contact).where(Contact.id == contact_id, Contact.tenant_id == scope.tenant_id)
+        )
+    if contact is None:
+        raise not_found("Contact")
+    try:
+        out = await retention.erase_patient(factory, settings, scope.tenant_id, contact.phone)
+    except ValueError as exc:
+        raise ApiError(422, "no_phone", "This patient has no phone number to match.") from exc
+    counts = {
+        "recordings": out.recordings,
+        "calls": out.call_details,
+        "appointments": out.appointments,
+        "contacts": out.contacts,
+    }
+    await audit.by(
+        factory,
+        who,
+        "phi.patient_erased",
+        target=f"contact:{contact_id}",
+        data=counts,
+        ip=audit.client_ip(request),
+    )
+    return counts
 
 
 @router.get("/access-log", response_model=PageOut[AuditOut])
@@ -344,6 +383,9 @@ class ProfileIn(BaseModel):
     name: str | None = Field(None, min_length=2, max_length=120)
     contact_email: str | None = Field(None, max_length=200)
     timezone: str | None = Field(None, max_length=60)
+    # Data retention in days (app/services/retention.py); 0 = keep until deleted by hand.
+    recording_retention_days: int | None = Field(None, ge=0, le=3650)
+    transcript_retention_days: int | None = Field(None, ge=0, le=3650)
 
 
 def _profile(t: Tenant) -> dict[str, Any]:
@@ -355,6 +397,9 @@ def _profile(t: Tenant) -> dict[str, Any]:
         "timezone": t.timezone,
         "agent_status": t.agent_status,
         "plan_key": t.plan_key,
+        # 0 = keep until deleted by hand
+        "recording_retention_days": t.recording_retention_days or 0,
+        "transcript_retention_days": t.transcript_retention_days or 0,
     }
 
 
@@ -387,6 +432,8 @@ async def patch_profile(
         t = await session.get(Tenant, scope.tenant_id)
         assert t is not None
         for k, v in changes.items():
+            if k.endswith("_retention_days"):
+                v = v or None  # 0 = keep
             setattr(t, k, v.strip() if isinstance(v, str) else v)
         await session.commit()
         await session.refresh(t)

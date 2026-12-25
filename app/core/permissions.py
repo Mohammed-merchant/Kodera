@@ -40,6 +40,7 @@ TENANT_PERMISSIONS = frozenset(
         "integrations:write",
         "profile:write",
         "access_log:read",  # who viewed patient data (owners only; app/services/audit.viewed)
+        "patient_data:delete",  # erase everything about one patient (owners only)
     }
 )
 
@@ -58,6 +59,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "integrations:write",
         "profile:write",
         "access_log:read",
+        "patient_data:delete",
     },
     "tenant_viewer": _READ_TENANT,
 }

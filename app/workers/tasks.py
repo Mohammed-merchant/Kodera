@@ -64,6 +64,13 @@ async def call_reminders(ctx: dict[str, Any]) -> None:
         log.info("reminder_calls_placed", count=placed)
 
 
+async def purge_expired_data(ctx: dict[str, Any]) -> None:
+    """Nightly: delete recordings and call details older than each client keeps them."""
+    from app.services import retention
+
+    await retention.purge_expired(ctx["session_factory"], get_settings())
+
+
 async def roll_up_yesterday(ctx: dict[str, Any]) -> None:
     """Nightly: recompute yesterday's usage of every tenant (late-saved calls included)."""
     from datetime import UTC, datetime, timedelta
@@ -115,6 +122,7 @@ class WorkerSettings:
         cron(call_reminders, second={45}),  # every minute
         cron(process_missed_jobs, minute=set(range(0, 60, 5)), second={15}),
         cron(roll_up_yesterday, hour={0}, minute={20}, second={0}),
+        cron(purge_expired_data, hour={2}, minute={40}, second={0}),  # every night
     ]
     on_startup = startup
     on_shutdown = shutdown

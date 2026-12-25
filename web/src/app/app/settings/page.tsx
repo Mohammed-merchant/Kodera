@@ -14,7 +14,12 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError, unwrap } from "@/lib/api/client";
 import { can, useMe } from "@/lib/auth";
 
-type Profile = { name: string; slug: string; industry: string; contact_email: string; timezone: string; plan_key: string };
+type Profile = { name: string; slug: string; industry: string; contact_email: string; timezone: string; plan_key: string; recording_retention_days: number; transcript_retention_days: number };
+// How long data is kept (app/services/retention.py); 0 = until deleted by hand.
+const KEEP = [
+  { value: "0", label: "Until deleted by hand" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" },
+  { value: "180", label: "6 months" }, { value: "365", label: "1 year" }, { value: "730", label: "2 years" }, { value: "2555", label: "7 years" },
+];
 const TZ = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "America/New_York", "America/Chicago", "America/Los_Angeles"].map((z) => ({ value: z, label: z.replace("_", " ") }));
 
 export default function AccountPage() {
@@ -32,8 +37,14 @@ export default function AccountPage() {
     onSuccess: () => { qc.invalidateQueries(); setDraft(null); setErr({}); toast.success("Business profile saved"); },
     onError: (e) => setErr(e instanceof ApiError ? { ...e.fields, _: e.message } : { _: "Could not save." }),
   });
+  const [keep, setKeep] = useState<{ recording_retention_days?: number; transcript_retention_days?: number } | null>(null);
+  const saveKeep = useMutation({
+    mutationFn: () => unwrap(api.PATCH("/tenant/profile", { body: keep ?? {} })),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["tenant", "profile"] }); setKeep(null); toast.success("Data retention saved"); },
+  });
   const p = q.data;
   const v = { ...p, ...draft } as Profile;
+  const k = { ...p, ...keep } as Profile;
   return (
     <>
       <PageHeader title="Account" description="Your business profile and your sign-in." />
@@ -55,6 +66,20 @@ export default function AccountPage() {
               <Button className="justify-self-start" onClick={() => setPw(true)}><KeyRound />Change password</Button>
               <KeyValue items={[["Two-step sign-in", me?.two_factor ? "On" : "Off"]]} />
               <Button className="justify-self-start" onClick={() => setTwoStep(true)}><ShieldCheck />{me?.two_factor ? "Switch off two-step sign-in" : "Set up two-step sign-in"}</Button>
+            </div>
+          </Panel>
+          <Panel title="Data retention" className="lg:col-span-2"
+            description="Older data is deleted automatically every night. Calls stay in your call list and usage, without the deleted parts."
+            actions={write && <Button size="sm" variant="primary" disabled={!keep} loading={saveKeep.isPending} onClick={() => saveKeep.mutate()}>Save</Button>}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Keep call recordings" help={write ? undefined : "Only the owner can change this."}>
+                <Select disabled={!write} value={String(k.recording_retention_days ?? 0)} options={KEEP}
+                  onValueChange={(d) => setKeep({ ...keep, recording_retention_days: Number(d) })} />
+              </Field>
+              <Field label="Keep call details" help="Transcripts, AI summaries and callers' numbers.">
+                <Select disabled={!write} value={String(k.transcript_retention_days ?? 0)} options={KEEP}
+                  onValueChange={(d) => setKeep({ ...keep, transcript_retention_days: Number(d) })} />
+              </Field>
             </div>
           </Panel>
         </div>

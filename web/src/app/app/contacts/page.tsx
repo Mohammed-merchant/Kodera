@@ -101,6 +101,14 @@ function ContactDetail({ id, onDeleted }: { id: number; onDeleted: () => void })
     mutationFn: () => unwrap(api.DELETE("/tenant/contacts/{contact_id}", { params: { path: { contact_id: id } } })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["tenant"] }); toast.success("Contact deleted"); onDeleted(); },
   });
+  const erase = useMutation({
+    mutationFn: () => unwrap(api.POST("/tenant/contacts/{contact_id}/erase", { params: { path: { contact_id: id } } })),
+    onSuccess: (n) => {
+      qc.invalidateQueries({ queryKey: ["tenant"] });
+      toast.success(`Deleted: ${n.calls} calls' details, ${n.recordings} recordings, ${n.appointments} appointments`);
+      onDeleted();
+    },
+  });
   if (!c.data) return <Skeleton className="h-72" />;
   const x = c.data;
   const write = can(me, "contacts:write");
@@ -121,6 +129,15 @@ function ContactDetail({ id, onDeleted }: { id: number; onDeleted: () => void })
             onClick={() => save.mutate({ name: v.name, email: v.email, notes: v.notes, tags: v.tags.split(",").map((t) => t.trim()).filter(Boolean) })}>Save</Button>
           {can(me, "contacts:delete") && (
             <Button variant="danger" className="ml-auto" onClick={async () => { if (await confirm({ title: "Delete this contact?", body: "Their calls and appointments stay.", confirm: "Delete" })) del.mutate(); }}><Trash2 />Delete</Button>
+          )}
+          {can(me, "patient_data:delete") && (
+            <Button variant="danger-solid" loading={erase.isPending} onClick={async () => {
+              if (await confirm({
+                title: `Delete all data of ${x.name || fmt.phone(x.phone)}?`,
+                body: "Everything held here for this phone number: call recordings, transcripts and summaries, appointments and this record. This cannot be undone. Copies in your hospital system, Google Sheet or the phone company stay there.",
+                confirm: "Delete everything",
+              })) erase.mutate();
+            }}>Delete patient&rsquo;s data</Button>
           )}
         </div>
       )}

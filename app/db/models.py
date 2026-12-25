@@ -106,6 +106,9 @@ class Tenant(Base):
     # Runtime config read by calls until the versioned agent goes live (Phase 6).
     agent_config: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
     live_agent_version_id: Mapped[int | None] = mapped_column(Integer)
+    # Data retention (app/services/retention.py), in days. None = keep until deleted by hand.
+    recording_retention_days: Mapped[int | None] = mapped_column(Integer)
+    transcript_retention_days: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
 

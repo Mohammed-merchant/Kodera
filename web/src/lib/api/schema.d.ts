@@ -1389,6 +1389,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenant/contacts/{contact_id}/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Erase Patient
+         * @description Delete everything about this patient (by their phone number): recordings, transcripts
+         *     and details of their calls, their appointments and patient record. Cannot be undone.
+         *     Owners only. The log keeps that it happened and the counts, not the person.
+         */
+        post: operations["erase_patient_tenant_contacts__contact_id__erase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tenant/access-log": {
         parameters: {
             query?: never;
@@ -2162,6 +2184,10 @@ export interface components {
             contact_email?: string | null;
             /** Timezone */
             timezone?: string | null;
+            /** Recording Retention Days */
+            recording_retention_days?: number | null;
+            /** Transcript Retention Days */
+            transcript_retention_days?: number | null;
         };
         /** ResetConfirmIn */
         ResetConfirmIn: {
@@ -5557,6 +5583,39 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    erase_patient_tenant_contacts__contact_id__erase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
                     };
                 };
             };
