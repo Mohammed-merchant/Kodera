@@ -1,15 +1,16 @@
 """/api/v1/tenant (Phase 5): recordings, CSV exports, analytics, billing, business profile and
 the agent's on/off switch. /api/v1/media serves stored files through signed links."""
 
+import asyncio
 import csv
 import io
+import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query, Response
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -62,20 +63,29 @@ async def recording(
 
 @media.get("/media/{key:path}")
 async def serve_media(
-    key: str, exp: int, sig: str, settings: SettingsDep, _: Public
-) -> FileResponse:
+    key: str, exp: int, sig: str, request: Request, settings: SettingsDep, _: Public
+) -> Response:
+    """A signed link's file, decrypted on the way out. Byte ranges work (the player seeks)."""
     if not storage.verify(settings, key, exp, sig):
         raise ApiError(403, "link_expired", "This link has expired. Reload the page.")
-    try:
-        path = storage.path_for(settings, key)
-    except ValueError as exc:
-        raise not_found("File") from exc
-    if not path.is_file():
+    data = await asyncio.to_thread(storage.get, settings, key)
+    if data is None:
         raise not_found("File")
     media_type = "audio/wav" if key.endswith(".wav") else "application/octet-stream"
-    return FileResponse(
-        path, media_type=media_type, headers={"Cache-Control": "private, max-age=600"}
-    )
+    headers = {"Cache-Control": "private, max-age=600", "Accept-Ranges": "bytes"}
+    wanted = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("range", "").strip())
+    if wanted and (wanted.group(1) or wanted.group(2)):
+        size = len(data)
+        if wanted.group(1):
+            start = int(wanted.group(1))
+            end = min(int(wanted.group(2)) if wanted.group(2) else size - 1, size - 1)
+        else:  # the last N bytes
+            start, end = max(size - int(wanted.group(2)), 0), size - 1
+        if start >= size or start > end:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+        return Response(data[start : end + 1], 206, headers=headers, media_type=media_type)
+    return Response(data, headers=headers, media_type=media_type)
 
 
 # ---------- exports ----------

@@ -17,7 +17,8 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.config import Settings
+from app.core import crypto
+from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.db.models import IntegrationSetting
 
@@ -67,7 +68,12 @@ async def load(factory: Factory, fresh: bool = False) -> dict[str, str]:
         return _cache[1]
     async with factory() as session:
         rows = (await session.execute(select(IntegrationSetting))).scalars().all()
-    values = {r.key: r.value for r in rows}
+    # Secrets are stored encrypted (app/core/crypto.py); callers get them readable.
+    settings = get_settings()
+    values = {
+        r.key: crypto.decrypt_text(settings, r.value) if r.key in SECRET_KEYS else r.value
+        for r in rows
+    }
     _cache = (time.monotonic(), values)
     return values
 
@@ -78,9 +84,12 @@ async def save(factory: Factory, changes: dict[str, str | None]) -> None:
     unknown = set(changes) - ALL_KEYS
     if unknown:
         raise ValueError(f"unknown settings: {sorted(unknown)}")
+    settings = get_settings()
     async with factory() as session, session.begin():
         for key, value in changes.items():
             row = await session.get(IntegrationSetting, key)
+            if value is not None and key in SECRET_KEYS:
+                value = crypto.encrypt_text(settings, value)
             if value is None:
                 if row is not None:
                     await session.delete(row)
@@ -90,6 +99,22 @@ async def save(factory: Factory, changes: dict[str, str | None]) -> None:
                 row.value, row.updated_at = value, datetime.now(UTC)
     _cache = None
     log.info("integration_settings_saved", keys=sorted(changes))
+
+
+async def encrypt_existing(factory: Factory) -> int:
+    """Encrypt secrets saved before the key was set. Returns how many were encrypted."""
+    global _cache
+    settings = get_settings()
+    if not crypto.enabled(settings):
+        return 0
+    done = 0
+    async with factory() as session, session.begin():
+        for row in (await session.execute(select(IntegrationSetting))).scalars().all():
+            if row.key in SECRET_KEYS and row.value and not crypto.is_encrypted_text(row.value):
+                row.value = crypto.encrypt_text(settings, row.value)
+                done += 1
+    _cache = None
+    return done
 
 
 def apply(settings: Settings, values: dict[str, str]) -> Settings:

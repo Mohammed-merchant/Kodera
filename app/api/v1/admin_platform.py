@@ -14,6 +14,7 @@ from sqlalchemy import func, select, text
 
 from app.api.v1.deps import Factory, Principal, RedisDep, SettingsDep, require
 from app.api.v1.errors import ApiError, not_found
+from app.core import crypto
 from app.db.models import (
     BasePromptVersion,
     Call,
@@ -421,6 +422,8 @@ async def health(
         "voice_agent": settings.voice_agent_enabled,
         "llm_model": settings.llm_model,
         "environment": settings.app_env,
+        # Recordings, files and stored secrets encrypted at rest (DATA_ENCRYPTION_KEY).
+        "encryption_at_rest": crypto.enabled(settings),
     }
     return out
 

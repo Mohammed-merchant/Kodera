@@ -12,6 +12,7 @@ import re
 import time
 from pathlib import Path
 
+from app.core import crypto
 from app.core.config import Settings
 from app.core.tokens import signing_key
 
@@ -33,12 +34,42 @@ def path_for(settings: Settings, key: str) -> Path:
 
 
 def put(settings: Settings, key: str, data: bytes) -> int:
+    """Write a file, encrypted when DATA_ENCRYPTION_KEY is set (bound to its key)."""
     path = path_for(settings, key)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(data)
+    tmp.write_bytes(crypto.encrypt_bytes(settings, data, context=key))
     tmp.replace(path)
     return len(data)
+
+
+def get(settings: Settings, key: str) -> bytes | None:
+    """The file's content (decrypted), or None when it does not exist."""
+    try:
+        path = path_for(settings, key)
+    except ValueError:
+        return None
+    if not path.is_file():
+        return None
+    return crypto.decrypt_bytes(settings, path.read_bytes(), context=key)
+
+
+def encrypt_existing(settings: Settings) -> int:
+    """Encrypt files written before the key was set. Returns how many were encrypted."""
+    root = _root(settings)
+    if not crypto.enabled(settings) or not root.is_dir():
+        return 0
+    done = 0
+    for path in root.rglob("*"):
+        if not path.is_file() or path.suffix == ".tmp":
+            continue
+        key = path.relative_to(root).as_posix()
+        raw = path.read_bytes()
+        if raw.startswith(crypto.FILE_MAGIC) or not KEY_RE.match(key):
+            continue
+        put(settings, key, raw)
+        done += 1
+    return done
 
 
 def delete(settings: Settings, key: str) -> None:

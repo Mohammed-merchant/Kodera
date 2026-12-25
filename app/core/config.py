@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     auth_secret: SecretStr = SecretStr("")
     # Call recordings and knowledge files (a Docker volume in production).
     storage_dir: str = "data/storage"
+    # Encryption at rest of recordings, knowledge files and stored secrets (app/core/crypto.py).
+    # 32 random bytes, URL-safe base64. Empty = not encrypted. Losing it loses that data.
+    data_encryption_key: SecretStr = SecretStr("")
     # Outgoing e-mail (invitations, password resets, call notifications). Empty host = e-mails
     # are only logged. Port 587 uses STARTTLS, 465 uses TLS from the start.
     smtp_host: str = ""

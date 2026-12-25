@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core import ratelimit, totp
+from app.core import crypto, ratelimit, totp
 from app.core.config import Settings
 from app.core.passwords import burn_time, hash_password, needs_rehash, verify_password
 from app.core.tokens import make_access_token, new_opaque_token, token_hash
@@ -38,6 +38,17 @@ def idle_expired(settings: Settings, token: RefreshToken) -> bool:
         return False
     limit = settings.access_token_minutes + settings.session_idle_minutes
     return _aware(token.created_at) < _now() - timedelta(minutes=limit)  # type: ignore[operator]
+
+
+def totp_secret(settings: Settings, user: User) -> str:
+    """The user's two-step secret, readable (stored encrypted; "pending:" stripped)."""
+    stored = (user.totp_secret or "").removeprefix(totp.PENDING)
+    return crypto.decrypt_text(settings, stored)
+
+
+def store_totp(settings: Settings, secret: str, *, pending: bool) -> str:
+    """What goes into users.totp_secret: the secret encrypted, "pending:" during set-up."""
+    return (totp.PENDING if pending else "") + crypto.encrypt_text(settings, secret)
 
 
 def two_factor_on(user: User) -> bool:
@@ -110,7 +121,7 @@ async def login(
             two_factor_on(user)
             and (
                 step := totp.verify(
-                    user.totp_secret or "", code, after_step=user.totp_last_step or -1
+                    totp_secret(settings, user), code, after_step=user.totp_last_step or -1
                 )
             )
             is None

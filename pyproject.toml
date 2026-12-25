@@ -20,6 +20,7 @@ dependencies = [
     "livekit-agents[openai,silero]==1.8.12",
     "pyjwt==2.15.1",
     "argon2-cffi==25.1.0",
+    "cryptography>=44",
 ]
 
 [dependency-groups]

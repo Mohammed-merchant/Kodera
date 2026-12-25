@@ -377,7 +377,11 @@ async def _own_user(factory: Factory, principal: Principal, password: str | None
 
 @router.post("/two-factor/setup", response_model=TwoFactorSetupOut)
 async def two_factor_setup(
-    body: TwoFactorSetupIn, principal: CurrentPrincipal, factory: Factory, response: Response
+    body: TwoFactorSetupIn,
+    principal: CurrentPrincipal,
+    factory: Factory,
+    response: Response,
+    settings: SettingsDep,
 ) -> TwoFactorSetupOut:
     """Start set-up: a new secret, kept as pending until the first code confirms it. Asks for
     the password so a browser left open cannot switch it on for someone else."""
@@ -389,13 +393,13 @@ async def two_factor_setup(
     async with factory() as session, session.begin():
         row = await session.get(User, user.id)
         assert row is not None
-        row.totp_secret = totp.PENDING + secret
+        row.totp_secret = auth_service.store_totp(settings, secret, pending=True)
     return TwoFactorSetupOut(secret=secret, uri=totp.uri(secret, user.email))
 
 
 @router.post("/two-factor/enable", response_model=Ok)
 async def two_factor_enable(
-    body: TwoFactorCodeIn, principal: CurrentPrincipal, factory: Factory
+    body: TwoFactorCodeIn, principal: CurrentPrincipal, factory: Factory, settings: SettingsDep
 ) -> Ok:
     """The first code from the app: two-step sign-in is on from the next sign-in."""
     async with factory() as session, session.begin():
@@ -403,24 +407,26 @@ async def two_factor_enable(
         pending = (user.totp_secret or "") if user else ""
         if user is None or not pending.startswith(totp.PENDING):
             raise ApiError(409, "no_setup", "Start the set-up first.")
-        secret = pending.removeprefix(totp.PENDING)
+        secret = auth_service.totp_secret(settings, user)
         step = totp.verify(secret, body.code)
         if step is None:
             raise ApiError(400, "invalid_code", "That code is wrong or has expired.")
-        user.totp_secret, user.totp_last_step = secret, step
+        user.totp_secret = auth_service.store_totp(settings, secret, pending=False)
+        user.totp_last_step = step
     await audit.by(factory, principal, "auth.two_factor_on", target=principal.email)
     return Ok()
 
 
 @router.post("/two-factor/disable", response_model=Ok)
 async def two_factor_disable(
-    body: TwoFactorOffIn, principal: CurrentPrincipal, factory: Factory
+    body: TwoFactorOffIn, principal: CurrentPrincipal, factory: Factory, settings: SettingsDep
 ) -> Ok:
     """Switch it off: needs the password and a current code."""
     user = await _own_user(factory, principal, body.password)
     if not auth_service.two_factor_on(user):
         raise ApiError(409, "two_factor_off", "Two-step sign-in is not on.")
-    if totp.verify(user.totp_secret or "", body.code, after_step=user.totp_last_step or -1) is None:
+    secret = auth_service.totp_secret(settings, user)
+    if totp.verify(secret, body.code, after_step=user.totp_last_step or -1) is None:
         raise ApiError(400, "invalid_code", "That code is wrong or has expired.")
     async with factory() as session, session.begin():
         row = await session.get(User, user.id)

@@ -6,6 +6,9 @@ uv run python -m app.cli reset-password someone@company.com
     Sets a new password for any account and signs it out everywhere.
 uv run python -m app.cli reset-two-factor someone@company.com
     Switches two-step sign-in off for an account whose phone is lost (it sets it up again).
+uv run python -m app.cli encrypt-existing
+    After DATA_ENCRYPTION_KEY is set: encrypts recordings, knowledge files and stored secrets
+    saved before (new ones are encrypted as they are saved). Safe to run again.
 uv run python -m app.cli create-app-role app_rw
     Creates (or updates) the database role the app runs as, so row-level security applies.
     Runs as MIGRATIONS_DATABASE_URL (the owner). Asks for the role's password.
@@ -65,6 +68,9 @@ def _ask_password() -> str:
 async def _main(argv: list[str]) -> None:
     from app.core.config import get_settings
 
+    if argv[:1] == ["encrypt-existing"]:
+        await _encrypt_existing()
+        return
     if len(argv) < 2 or argv[0] not in (
         "create-owner",
         "reset-password",
@@ -112,6 +118,34 @@ async def _main(argv: list[str]) -> None:
             print("Password changed; the account was signed out everywhere.")
     finally:
         await engine.dispose()
+
+
+async def _encrypt_existing() -> None:
+    from app.business import integrations
+    from app.core import crypto
+    from app.core.config import get_settings
+    from app.services import storage
+    from app.services.auth import store_totp
+
+    settings = get_settings()
+    if not crypto.enabled(settings):
+        sys.exit("Set DATA_ENCRYPTION_KEY first (see app/core/crypto.py).")
+    files = await asyncio.to_thread(storage.encrypt_existing, settings)
+    engine = create_async_engine(settings.migrations_database_url or settings.database_url)
+    factory = create_session_factory(engine)
+    try:
+        secrets = await integrations.encrypt_existing(factory)
+        users = 0
+        async with factory() as session, session.begin():
+            for user in (await session.scalars(select(User))).all():
+                raw = (user.totp_secret or "").removeprefix("pending:")
+                if raw and not crypto.is_encrypted_text(raw):
+                    pending = (user.totp_secret or "").startswith("pending:")
+                    user.totp_secret = store_totp(settings, raw, pending=pending)
+                    users += 1
+    finally:
+        await engine.dispose()
+    print(f"Encrypted {files} files, {secrets} stored secrets, {users} two-step secrets.")
 
 
 if __name__ == "__main__":
