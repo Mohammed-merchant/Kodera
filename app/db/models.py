@@ -163,11 +163,19 @@ class User(Base):
         ForeignKey("tenants.id", ondelete="CASCADE"), index=True
     )
     active: Mapped[bool] = mapped_column(Boolean, default=True)
-    totp_secret: Mapped[str | None] = mapped_column(String(200))  # 2FA-ready, unused for now
+    # Two-step sign-in (app/core/totp.py): "pending:<secret>" during set-up, then the secret.
+    totp_secret: Mapped[str | None] = mapped_column(String(200))
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)  # a code works only once
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
+
+    @property
+    def two_factor(self) -> bool:
+        """Two-step sign-in is set up and confirmed (not just started)."""
+        secret = self.totp_secret or ""
+        return bool(secret) and not secret.startswith("pending:")
 
 
 class RefreshToken(Base):

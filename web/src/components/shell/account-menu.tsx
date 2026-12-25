@@ -1,11 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { KeyRound, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { KeyRound, LogOut, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { TwoStepDialog } from "@/components/shell/two-step";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -31,6 +32,7 @@ export function AccountMenu({ me }: { me: Me }) {
   const { choice, setChoice } = useTheme();
   const signOut = useSignOut();
   const [pwOpen, setPwOpen] = useState(false);
+  const [twoStep, setTwoStep] = useState(false);
   const role = me.platform_role && !me.impersonating ? me.platform_role : me.role;
   return (
     <>
@@ -59,10 +61,12 @@ export function AccountMenu({ me }: { me: Me }) {
           </MenuRadioGroup>
           <MenuSeparator />
           <MenuItem onSelect={() => setPwOpen(true)}><KeyRound />Change password</MenuItem>
+          <MenuItem onSelect={() => setTwoStep(true)}><ShieldCheck />Two-step sign-in: {me.two_factor ? "on" : "off"}</MenuItem>
           <MenuItem onSelect={() => signOut.mutate()}><LogOut />Sign out</MenuItem>
         </MenuContent>
       </Menu>
       <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
+      <TwoStepDialog open={twoStep} onOpenChange={setTwoStep} on={!!me.two_factor} />
     </>
   );
 }

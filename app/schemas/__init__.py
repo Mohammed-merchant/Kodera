@@ -42,6 +42,8 @@ PlatformRole = Literal["super_admin", "support"]
 class LoginIn(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=200)
+    # The authenticator app's 6-digit code, for accounts with two-step sign-in on.
+    code: str = Field("", max_length=12)
 
 
 class TenantBrief(Model):
@@ -64,6 +66,7 @@ class MeOut(Model):
     impersonating: bool
     permissions: list[str]
     home: Literal["/admin", "/app"]
+    two_factor: bool = False  # two-step sign-in is on for this account
 
 
 class PasswordChangeIn(BaseModel):
@@ -96,6 +99,7 @@ class UserOut(Model):
     active: bool
     last_login_at: datetime | None
     created_at: datetime
+    two_factor: bool = False  # two-step sign-in is on
 
 
 class InviteIn(BaseModel):

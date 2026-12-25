@@ -24,18 +24,31 @@ export function LoginForm() {
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
+  // Accounts with two-step sign-in: after the right password, the app's code.
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState("");
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
 
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null);
     try {
-      const me = await unwrap(api.POST("/auth/login", { body: values }));
+      const me = await unwrap(api.POST("/auth/login", { body: { ...values, code } }));
       const next = safeNext(params.get("next"));
       // A client user is never sent into /admin, whatever the link said.
       router.replace(next && (me.home === "/admin" || next.startsWith("/app")) ? next : me.home);
     } catch (e) {
+      if (e instanceof ApiError && e.code === "two_factor_required") {
+        setNeedCode(true); // the password was right: ask for the code, keep the password
+        return;
+      }
       setError(e instanceof ApiError ? e.message : "Could not sign in. Try again.");
       setShake((n) => n + 1);
+      if (e instanceof ApiError && e.code === "invalid_code") {
+        setCode("");
+        return;
+      }
+      setNeedCode(false);
+      setCode("");
       form.setValue("password", "");
       form.setFocus("password");
     }
@@ -68,6 +81,12 @@ export function LoginForm() {
         <Field label="Password" error={form.formState.errors.password?.message}>
           <PasswordInput autoComplete="current-password" {...form.register("password")} />
         </Field>
+        {needCode && (
+          <Field label="6-digit code" help="From the authenticator app on your phone.">
+            <Input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} className="font-mono tracking-widest" />
+          </Field>
+        )}
         <Button type="submit" variant="primary" size="lg" loading={form.formState.isSubmitting} className="mt-1 w-full">
           Sign in
         </Button>

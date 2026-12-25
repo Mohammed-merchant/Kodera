@@ -1,16 +1,16 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { ChangePasswordDialog } from "@/components/shell/account-menu";
+import { TwoStepDialog } from "@/components/shell/two-step";
 import { Button } from "@/components/ui/button";
 import { ErrorState, KeyValue, PageHeader, Panel, Skeleton } from "@/components/ui/data";
 import { Field, Input } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
-import { Switch } from "@/components/ui/toggles";
 import { api, ApiError, unwrap } from "@/lib/api/client";
 import { can, useMe } from "@/lib/auth";
 
@@ -22,6 +22,7 @@ export default function AccountPage() {
   const qc = useQueryClient();
   const write = can(me, "profile:write");
   const [pw, setPw] = useState(false);
+  const [twoStep, setTwoStep] = useState(false);
   const [draft, setDraft] = useState<Partial<Profile> | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
   const q = useQuery({ queryKey: ["tenant", "profile"], queryFn: async () => (await unwrap(api.GET("/tenant/profile"))) as unknown as Profile });
@@ -52,12 +53,14 @@ export default function AccountPage() {
             <div className="grid gap-4">
               <KeyValue items={[["Signed in as", me?.email ?? ""]]} />
               <Button className="justify-self-start" onClick={() => setPw(true)}><KeyRound />Change password</Button>
-              <Switch label="Two-step sign-in" description="Coming soon: a code from an authenticator app at every sign-in." checked={false} disabled onCheckedChange={() => {}} />
+              <KeyValue items={[["Two-step sign-in", me?.two_factor ? "On" : "Off"]]} />
+              <Button className="justify-self-start" onClick={() => setTwoStep(true)}><ShieldCheck />{me?.two_factor ? "Switch off two-step sign-in" : "Set up two-step sign-in"}</Button>
             </div>
           </Panel>
         </div>
       )}
       <ChangePasswordDialog open={pw} onOpenChange={setPw} />
+      <TwoStepDialog open={twoStep} onOpenChange={setTwoStep} on={!!me?.two_factor} />
     </>
   );
 }

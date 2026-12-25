@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core import ratelimit
+from app.core import ratelimit, totp
 from app.core.config import Settings
 from app.core.passwords import burn_time, hash_password, needs_rehash, verify_password
 from app.core.tokens import make_access_token, new_opaque_token, token_hash
@@ -29,6 +29,11 @@ LOCK_MINUTES = 15
 INVITE_DAYS = 7
 RESET_MINUTES = 60
 REFRESH_GRACE_SECONDS = 30
+
+
+def two_factor_on(user: User) -> bool:
+    """Two-step sign-in is set up and confirmed (not just started)."""
+    return user.two_factor
 
 
 class AuthError(Exception):
@@ -62,6 +67,7 @@ async def login(
     password: str,
     ip: str,
     user_agent: str,
+    code: str = "",
 ) -> Issued:
     if not await ratelimit.peek(redis, f"login:ip:{ip}", IP_LIMIT):
         raise AuthError(429, "rate_limited", "Too many attempts. Try again in 15 minutes.")
@@ -86,6 +92,27 @@ async def login(
             failure = AuthError(401, "invalid_credentials", "Wrong e-mail or password.")
         elif not user.active:
             failure = AuthError(403, "account_disabled", "This account is disabled.")
+        elif two_factor_on(user) and not code.strip():
+            # Right password: now the code (no failed attempt is counted for asking).
+            failure = AuthError(
+                401, "two_factor_required", "Enter the 6-digit code from your authenticator app."
+            )
+        elif (
+            two_factor_on(user)
+            and (
+                step := totp.verify(
+                    user.totp_secret or "", code, after_step=user.totp_last_step or -1
+                )
+            )
+            is None
+        ):
+            user.failed_logins = (user.failed_logins or 0) + 1  # wrong codes lock like passwords
+            if user.failed_logins % ACCOUNT_LIMIT == 0:
+                rounds = user.failed_logins // ACCOUNT_LIMIT
+                user.locked_until = _now() + timedelta(
+                    minutes=min(LOCK_MINUTES * 2 ** (rounds - 1), 24 * 60)
+                )
+            failure = AuthError(401, "invalid_code", "That code is wrong or has expired.")
         else:
             tenant = await session.get(Tenant, user.tenant_id) if user.scope == "tenant" else None
             if user.scope == "tenant" and (tenant is None or tenant.status == "suspended"):
@@ -96,6 +123,8 @@ async def login(
                 user.failed_logins = 0
                 user.locked_until = None
                 user.last_login_at = _now()
+                if two_factor_on(user):
+                    user.totp_last_step = step
     if failure is not None:
         if failure.code == "invalid_credentials":
             await ratelimit.hit(redis, f"login:ip:{ip}", IP_LIMIT, IP_WINDOW)

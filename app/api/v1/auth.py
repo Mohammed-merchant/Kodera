@@ -10,6 +10,7 @@ import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.v1.deps import (
@@ -18,11 +19,13 @@ from app.api.v1.deps import (
     REFRESH_COOKIE,
     CurrentPrincipal,
     Factory,
+    Principal,
     RedisDep,
     SettingsDep,
     check_csrf,
 )
 from app.api.v1.errors import ApiError
+from app.core import totp
 from app.core.config import Settings
 from app.core.passwords import hash_password, password_problem, verify_password
 from app.core.permissions import ROLE_PERMISSIONS
@@ -126,6 +129,7 @@ async def login(
             password=body.password,
             ip=_ip(request),
             user_agent=request.headers.get("user-agent", ""),
+            code=body.code,
         )
     except auth_service.AuthError as exc:
         raise _raise(exc) from exc
@@ -187,6 +191,7 @@ async def _me(factory: Factory, user: User, acting_tenant_id: int | None) -> MeO
         impersonating=impersonating,
         permissions=sorted(ROLE_PERMISSIONS.get(role, ())),
         home="/admin" if user.scope == "platform" and not impersonating else "/app",
+        two_factor=auth_service.two_factor_on(user),
     )
 
 
@@ -331,4 +336,90 @@ async def confirm_reset(body: ResetConfirmIn, factory: Factory, _: Public) -> Ok
         tenant_id=tenant_id,
         target=email,
     )
+    return Ok()
+
+
+# ---------- two-step sign-in (your own account; app/core/totp.py) ----------
+
+
+class TwoFactorSetupIn(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class TwoFactorSetupOut(BaseModel):
+    secret: str  # typed into the app when the QR code cannot be scanned
+    uri: str  # otpauth:// link, shown as a QR code
+
+
+class TwoFactorCodeIn(BaseModel):
+    code: str = Field(max_length=12)
+
+
+class TwoFactorOffIn(BaseModel):
+    password: str = Field(max_length=200)
+    code: str = Field(max_length=12)
+
+
+async def _own_user(factory: Factory, principal: Principal, password: str | None) -> User:
+    async with factory() as session:
+        user = await session.get(User, principal.user_id)
+    if user is None:
+        raise ApiError(401, "unauthenticated", "Sign in to continue.")
+    if password is not None and not verify_password(password, user.password_hash):
+        raise ApiError(400, "wrong_password", "The password is wrong.")
+    return user
+
+
+@router.post("/two-factor/setup", response_model=TwoFactorSetupOut)
+async def two_factor_setup(
+    body: TwoFactorSetupIn, principal: CurrentPrincipal, factory: Factory, response: Response
+) -> TwoFactorSetupOut:
+    """Start set-up: a new secret, kept as pending until the first code confirms it. Asks for
+    the password so a browser left open cannot switch it on for someone else."""
+    response.headers["Cache-Control"] = "no-store"
+    user = await _own_user(factory, principal, body.password)
+    if auth_service.two_factor_on(user):
+        raise ApiError(409, "two_factor_on", "Two-step sign-in is already on.")
+    secret = totp.new_secret()
+    async with factory() as session, session.begin():
+        row = await session.get(User, user.id)
+        assert row is not None
+        row.totp_secret = totp.PENDING + secret
+    return TwoFactorSetupOut(secret=secret, uri=totp.uri(secret, user.email))
+
+
+@router.post("/two-factor/enable", response_model=Ok)
+async def two_factor_enable(
+    body: TwoFactorCodeIn, principal: CurrentPrincipal, factory: Factory
+) -> Ok:
+    """The first code from the app: two-step sign-in is on from the next sign-in."""
+    async with factory() as session, session.begin():
+        user = await session.get(User, principal.user_id)
+        pending = (user.totp_secret or "") if user else ""
+        if user is None or not pending.startswith(totp.PENDING):
+            raise ApiError(409, "no_setup", "Start the set-up first.")
+        secret = pending.removeprefix(totp.PENDING)
+        step = totp.verify(secret, body.code)
+        if step is None:
+            raise ApiError(400, "invalid_code", "That code is wrong or has expired.")
+        user.totp_secret, user.totp_last_step = secret, step
+    await audit.by(factory, principal, "auth.two_factor_on", target=principal.email)
+    return Ok()
+
+
+@router.post("/two-factor/disable", response_model=Ok)
+async def two_factor_disable(
+    body: TwoFactorOffIn, principal: CurrentPrincipal, factory: Factory
+) -> Ok:
+    """Switch it off: needs the password and a current code."""
+    user = await _own_user(factory, principal, body.password)
+    if not auth_service.two_factor_on(user):
+        raise ApiError(409, "two_factor_off", "Two-step sign-in is not on.")
+    if totp.verify(user.totp_secret or "", body.code, after_step=user.totp_last_step or -1) is None:
+        raise ApiError(400, "invalid_code", "That code is wrong or has expired.")
+    async with factory() as session, session.begin():
+        row = await session.get(User, user.id)
+        assert row is not None
+        row.totp_secret, row.totp_last_step = None, None
+    await audit.by(factory, principal, "auth.two_factor_off", target=principal.email)
     return Ok()

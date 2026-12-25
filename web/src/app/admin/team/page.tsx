@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DataTable, ErrorState, PageHeader, Panel } from "@/components/ui/data";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/field";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Select } from "@/components/ui/select";
@@ -33,6 +33,11 @@ export default function TeamPage() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "team"] }); toast.success("Added"); setOpen(false); setForm({ email: "", name: "", role: "support", password: "" }); },
     onError: (e) => setErr(e instanceof ApiError ? { ...e.fields, _: e.message } : { _: "Could not add." }),
   });
+  const confirm = useConfirm();
+  const reset2fa = useMutation({
+    mutationFn: (id: number) => unwrap(api.POST("/admin/team/{user_id}/two-factor/reset", { params: { path: { user_id: id } } })),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "team"] }); toast.success("Two-step sign-in reset"); },
+  });
   const patch = useMutation({
     mutationFn: (v: { id: number; body: { role?: Role; active?: boolean } }) => unwrap(api.PATCH("/admin/team/{user_id}", { params: { path: { user_id: v.id } }, body: v.body })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "team"] }); toast.success("Saved"); },
@@ -55,8 +60,12 @@ export default function TeamPage() {
               ) : ROLE_LABEL[u.role] ?? u.role },
               { key: "s", header: "Status", cell: (u) => <StatusBadge status={u.active ? "active" : "suspended"} /> },
               { key: "l", header: "Last sign-in", cell: (u) => fmt.ago(u.last_login_at) },
+              { key: "t", header: "Two-step", cell: (u) => u.two_factor ? "On" : "Off" },
               { key: "a", header: "", align: "right", cell: (u) => manage && u.id !== me?.id && (
-                <Button size="sm" variant={u.active ? "danger" : "secondary"} onClick={() => patch.mutate({ id: u.id, body: { active: !u.active } })}>{u.active ? "Disable" : "Enable"}</Button>
+                <span className="inline-flex gap-1">
+                  {u.two_factor && <Button size="sm" variant="ghost" onClick={async () => { if (await confirm({ title: `Reset two-step sign-in of ${u.email}?`, body: "Use this when they lost their phone.", confirm: "Reset" })) reset2fa.mutate(u.id); }}>Reset two-step</Button>}
+                  <Button size="sm" variant={u.active ? "danger" : "secondary"} onClick={() => patch.mutate({ id: u.id, body: { active: !u.active } })}>{u.active ? "Disable" : "Enable"}</Button>
+                </span>
               ) },
             ]}
           />

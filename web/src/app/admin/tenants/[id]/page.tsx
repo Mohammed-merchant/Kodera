@@ -184,6 +184,11 @@ function Users({ id, write }: { id: number; write: boolean }) {
       unwrap(api.PATCH("/admin/tenants/{tenant_id}/users/{user_id}", { params: { path: { tenant_id: id, user_id: v.uid } }, body: v.body })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "tenant-users", id] }); toast.success("Saved"); },
   });
+  const confirm = useConfirm();
+  const reset2fa = useMutation({
+    mutationFn: (uid: number) => unwrap(api.POST("/admin/tenants/{tenant_id}/users/{user_id}/two-factor/reset", { params: { path: { tenant_id: id, user_id: uid } } })),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "tenant-users", id] }); toast.success("Two-step sign-in reset"); },
+  });
   const invite = useMutation({
     mutationFn: () => unwrap(api.POST("/admin/tenants/{tenant_id}/invitations", { params: { path: { tenant_id: id } }, body: { email: inv.email, name: "", role: inv.role as "tenant_manager" } })),
     onSuccess: (r) => { setLink(r.invite_url ?? null); toast.success("Invitation sent"); if (!r.invite_url) setOpen(false); },
@@ -198,7 +203,13 @@ function Users({ id, write }: { id: number; write: boolean }) {
           { key: "r", header: "Role", cell: (u) => write ? <Select className="h-8 w-40" aria-label={`Role of ${u.email}`} value={u.role} options={ROLES} onValueChange={(v) => patch.mutate({ uid: u.id, body: { role: v as "tenant_viewer" } })} /> : ROLE_LABEL[u.role] },
           { key: "s", header: "Status", cell: (u) => <StatusBadge status={u.active ? "active" : "suspended"} /> },
           { key: "l", header: "Last sign-in", cell: (u) => fmt.ago(u.last_login_at) },
-          { key: "a", header: "", align: "right", cell: (u) => write && <Button size="sm" variant={u.active ? "danger" : "secondary"} onClick={() => patch.mutate({ uid: u.id, body: { active: !u.active } })}>{u.active ? "Disable" : "Enable"}</Button> },
+          { key: "t", header: "Two-step", cell: (u) => u.two_factor ? "On" : "Off" },
+          { key: "a", header: "", align: "right", cell: (u) => write && (
+            <span className="inline-flex gap-1">
+              {u.two_factor && <Button size="sm" variant="ghost" onClick={async () => { if (await confirm({ title: `Reset two-step sign-in of ${u.email}?`, body: "Use this when they lost their phone.", confirm: "Reset" })) reset2fa.mutate(u.id); }}>Reset two-step</Button>}
+              <Button size="sm" variant={u.active ? "danger" : "secondary"} onClick={() => patch.mutate({ uid: u.id, body: { active: !u.active } })}>{u.active ? "Disable" : "Enable"}</Button>
+            </span>
+          ) },
         ]} />
       <Dialog open={open} onOpenChange={setOpen} title="Invite to this client" description="They get a link to set their password (valid 7 days)."
         footer={link ? <Button variant="primary" onClick={() => setOpen(false)}>Done</Button> : <><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" loading={invite.isPending} onClick={() => invite.mutate()}>Send invitation</Button></>}>

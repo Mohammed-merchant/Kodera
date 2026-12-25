@@ -4,6 +4,8 @@ uv run python -m app.cli create-owner you@company.com "Your Name"
     Creates a super admin for the admin dashboard. Asks for the password (not echoed).
 uv run python -m app.cli reset-password someone@company.com
     Sets a new password for any account and signs it out everywhere.
+uv run python -m app.cli reset-two-factor someone@company.com
+    Switches two-step sign-in off for an account whose phone is lost (it sets it up again).
 uv run python -m app.cli create-app-role app_rw
     Creates (or updates) the database role the app runs as, so row-level security applies.
     Runs as MIGRATIONS_DATABASE_URL (the owner). Asks for the role's password.
@@ -63,7 +65,12 @@ def _ask_password() -> str:
 async def _main(argv: list[str]) -> None:
     from app.core.config import get_settings
 
-    if len(argv) < 2 or argv[0] not in ("create-owner", "reset-password", "create-app-role"):
+    if len(argv) < 2 or argv[0] not in (
+        "create-owner",
+        "reset-password",
+        "reset-two-factor",
+        "create-app-role",
+    ):
         sys.exit(__doc__)
     if argv[0] == "create-app-role":
         from app.db.roles import create_runtime_role
@@ -86,6 +93,14 @@ async def _main(argv: list[str]) -> None:
             name = argv[2] if len(argv) > 2 else ""
             await create_platform_user(factory, argv[1], _ask_password(), name=name)
             print(f"Owner {argv[1]} created. Sign in at the dashboard.")
+        elif argv[0] == "reset-two-factor":
+            # The only super admin lost their phone (nobody else can reset it in the dashboard).
+            async with factory() as session, session.begin():
+                user = await session.scalar(select(User).where(User.email == argv[1].lower()))
+                if user is None:
+                    sys.exit("No such account.")
+                user.totp_secret, user.totp_last_step = None, None
+            print("Two-step sign-in is off for this account; set it up again after signing in.")
         else:
             async with factory() as session, session.begin():
                 user = await session.scalar(select(User).where(User.email == argv[1].lower()))

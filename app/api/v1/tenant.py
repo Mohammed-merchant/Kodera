@@ -602,6 +602,28 @@ async def update_member(
     return UserOut.model_validate(row)
 
 
+@router.post("/members/{user_id}/two-factor/reset", response_model=UserOut)
+async def reset_member_two_factor(
+    user_id: int,
+    scope: Scope,
+    factory: Factory,
+    who: CanMembersWrite,
+) -> UserOut:
+    """A member lost their phone: switch their two-step sign-in off so they can sign in with
+    the password and set it up again. Your own: use Settings (needs your code)."""
+    if user_id == who.user_id:
+        raise ApiError(422, "own_account", "Switch your own off in Settings.")
+    async with factory() as session, session.begin():
+        row = await session.scalar(
+            select(User).where(User.id == user_id, User.tenant_id == scope.tenant_id)
+        )
+        if row is None:
+            raise not_found("Member")
+        row.totp_secret, row.totp_last_step = None, None
+    await audit.by(factory, who, "user.two_factor_reset", target=row.email)
+    return UserOut.model_validate(row)
+
+
 @router.delete("/members/{user_id}", response_model=Ok)
 async def remove_member(
     user_id: int,

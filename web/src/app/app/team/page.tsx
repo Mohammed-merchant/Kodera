@@ -43,6 +43,10 @@ export default function TeamPage() {
     mutationFn: (v: { id: number; body: { role?: Role; active?: boolean } }) => unwrap(api.PATCH("/tenant/members/{user_id}", { params: { path: { user_id: v.id } }, body: v.body })),
     onSuccess: () => done("Saved"),
   });
+  const reset2fa = useMutation({
+    mutationFn: (id: number) => unwrap(api.POST("/tenant/members/{user_id}/two-factor/reset", { params: { path: { user_id: id } } })),
+    onSuccess: () => done("Two-step sign-in reset: they set it up again at their next sign-in"),
+  });
   const remove = useMutation({
     mutationFn: (id: number) => unwrap(api.DELETE("/tenant/members/{user_id}", { params: { path: { user_id: id } } })),
     onSuccess: () => done("Removed"),
@@ -61,8 +65,10 @@ export default function TeamPage() {
                 : ROLE_LABEL[u.role] },
               { key: "s", header: "Status", cell: (u) => <StatusBadge status={u.active ? "active" : "suspended"} /> },
               { key: "l", header: "Last sign-in", cell: (u) => fmt.ago(u.last_login_at) },
+              { key: "t", header: "Two-step", cell: (u) => u.two_factor ? "On" : "Off" },
               { key: "a", header: "", align: "right", cell: (u) => write && u.id !== me?.id && (
                 <span className="inline-flex gap-1">
+                  {u.two_factor && <Button size="sm" variant="ghost" onClick={async () => { if (await confirm({ title: `Reset two-step sign-in of ${u.email}?`, body: "Use this when they lost their phone. They sign in with the password only until they set it up again.", confirm: "Reset" })) reset2fa.mutate(u.id); }}>Reset two-step</Button>}
                   <Button size="sm" variant="ghost" onClick={() => patch.mutate({ id: u.id, body: { active: !u.active } })}>{u.active ? "Disable" : "Enable"}</Button>
                   <Button size="sm" variant="danger" aria-label={`Remove ${u.email}`} onClick={async () => { if (await confirm({ title: `Remove ${u.email}?`, body: "They can no longer sign in.", confirm: "Remove" })) remove.mutate(u.id); }}><Trash2 /></Button>
                 </span>

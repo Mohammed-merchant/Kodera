@@ -605,6 +605,40 @@ async def add_teammate(
     return UserOut.model_validate(row)
 
 
+@router.post("/team/{user_id}/two-factor/reset", response_model=UserOut)
+async def reset_teammate_two_factor(
+    user_id: int, who: Annotated[Principal, require("team:manage")], factory: Factory
+) -> UserOut:
+    """A platform user lost their phone: two-step sign-in off, to set up again."""
+    return await _reset_two_factor(factory, who, user_id, tenant_id=None)
+
+
+@router.post("/tenants/{tenant_id}/users/{user_id}/two-factor/reset", response_model=UserOut)
+async def reset_tenant_user_two_factor(
+    tenant_id: int, user_id: int, who: WriteTenants, factory: Factory
+) -> UserOut:
+    """A client's user (for example its only owner) lost their phone."""
+    return await _reset_two_factor(factory, who, user_id, tenant_id=tenant_id)
+
+
+async def _reset_two_factor(
+    factory: Factory, who: Principal, user_id: int, *, tenant_id: int | None
+) -> UserOut:
+    if user_id == who.user_id:
+        raise ApiError(422, "own_account", "Switch your own off in Settings.")
+    async with factory() as session, session.begin():
+        row = await session.get(User, user_id)
+        if (
+            row is None
+            or row.tenant_id != tenant_id
+            or (tenant_id is None and row.scope != "platform")
+        ):
+            raise not_found("User")
+        row.totp_secret, row.totp_last_step = None, None
+    await audit.by(factory, who, "user.two_factor_reset", tenant_id=tenant_id, target=row.email)
+    return UserOut.model_validate(row)
+
+
 @router.patch("/team/{user_id}", response_model=UserOut)
 async def update_teammate(
     user_id: int,
