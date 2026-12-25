@@ -18,5 +18,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/admin/:path*", "/app/:path*"],
+  // "/" and the other marketing pages are the public website: no session needed.
+  matcher: ["/admin/:path*", "/app/:path*"],
 };

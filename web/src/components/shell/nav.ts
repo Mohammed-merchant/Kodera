@@ -10,6 +10,7 @@ import {
   Flag,
   Gauge,
   Hash,
+  Inbox,
   LayoutDashboard,
   Layers,
   Plug,
@@ -34,6 +35,7 @@ export const ADMIN_NAV: NavSection[] = [
       { href: "/admin/tenants", label: "Clients", icon: Building2, keywords: "tenants businesses" },
       { href: "/admin/numbers", label: "Phone numbers", icon: Hash, keywords: "sip exotel twilio" },
       { href: "/admin/live", label: "Live calls", icon: Radio, keywords: "monitor active" },
+      { href: "/admin/demo-requests", label: "Demo requests", icon: Inbox, keywords: "leads sales website marketing" },
     ],
   },
   {

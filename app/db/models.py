@@ -579,3 +579,23 @@ class IntegrationSetting(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DemoRequest(Base):
+    """Someone asked for a demo on the marketing site (POST /api/v1/public/demo-requests).
+    Platform data, not a client's: listed on Admin > Demo requests."""
+
+    __tablename__ = "demo_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str] = mapped_column(String(32), default="")
+    company: Mapped[str] = mapped_column(String(120), default="")
+    industry: Mapped[str] = mapped_column(String(40), default="")
+    calls_per_month: Mapped[str] = mapped_column(String(20), default="")
+    message: Mapped[str] = mapped_column(String(1000), default="")
+    source: Mapped[str] = mapped_column(String(200), default="")  # page and campaign (utm_*)
+    status: Mapped[str] = mapped_column(String(20), default="new")  # new|contacted|won|lost
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = _created()

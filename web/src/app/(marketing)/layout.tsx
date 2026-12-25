@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+
+import { MarketingFooter } from "@/components/marketing/footer";
+import { MarketingNav } from "@/components/marketing/nav";
+import { BRAND } from "@/content/brand";
+
+// The public website. Unlike the dashboards it is meant to be found: indexed, with its own
+// title. The dashboards keep noindex from the root layout.
+export const metadata: Metadata = {
+  metadataBase: new URL(BRAND.url),
+  title: { default: `${BRAND.name}: ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
+  description: BRAND.description,
+  robots: { index: true, follow: true },
+  openGraph: { siteName: BRAND.name, type: "website", title: `${BRAND.name}: ${BRAND.tagline}`, description: BRAND.description },
+  twitter: { card: "summary_large_image", title: BRAND.name, description: BRAND.description },
+};
+
+export default function MarketingLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen bg-bg text-ink [font-kerning:normal]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>
+      <MarketingNav />
+      {/* Each page wraps itself in MarketingMotion: its animations then start only once that
+          page is hydrated (the layout hydrates separately, earlier). */}
+      <main id="main" className="overflow-x-clip">{children}</main>
+      <MarketingFooter />
+    </div>
+  );
+}
