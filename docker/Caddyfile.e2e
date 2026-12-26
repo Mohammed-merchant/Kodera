@@ -25,7 +25,7 @@
 	}
 
 	# The dashboards (Next.js). Everything else, including /api and the carrier webhooks, is FastAPI.
-	@web path / /pricing /demo /checkout /refund /contact /brand/* /icon.png /industries /industries/* /privacy /terms /robots.txt /sitemap.xml /login /forgot-password /reset-password /invite /admin /admin/* /app /app/* /_next/* /icon.svg /favicon.ico
+	@web path / /pricing /demo /checkout /refund /contact /industries /industries/* /privacy /terms /robots.txt /sitemap.xml /login /forgot-password /reset-password /invite /admin /admin/* /app /app/* /_next/* /icon.svg /favicon.ico
 	handle @web {
 		reverse_proxy web:3000
 	}

@@ -11,12 +11,11 @@ import { cn } from "@/lib/cn";
 import { gsap, MOTION_OK, useGSAP } from "./gsap";
 
 /** Runs `build` once the element scrolls into view, only for people who allow motion. */
-function useInView(build: (tl: gsap.core.Timeline, q: (s: string) => Element[]) => void, deps: unknown[] = [], still = false) {
+function useInView(build: (tl: gsap.core.Timeline, q: (s: string) => Element[]) => void, deps: unknown[] = []) {
   const root = useRef<HTMLDivElement>(null);
   useGSAP(() => {
     const mm = gsap.matchMedia();
     mm.add(MOTION_OK, () => {
-      if (still) return; // a quiet product shot
       const tl = gsap.timeline({ scrollTrigger: { trigger: root.current, start: "top 80%", once: true } });
       build(tl, gsap.utils.selector(root));
     });
@@ -175,13 +174,13 @@ export function CampaignVisual() {
 }
 
 /** The dashboard: today's calls, a recording and its AI summary. */
-export function DashboardVisual({ still = false }: { still?: boolean }) {
+export function DashboardVisual() {
   const root = useInView((tl, q) => {
     tl.from("[data-stat]", { y: 16, autoAlpha: 0, duration: 0.45, stagger: 0.1 })
       .from("[data-call]", { y: 12, autoAlpha: 0, duration: 0.4, stagger: 0.08 }, "-=0.2")
       .from("[data-summary]", { y: 16, autoAlpha: 0, duration: 0.5 }, "-=0.1");
     breathe(q);
-  }, [], still);
+  });
   return (
     <Frame>
       <div ref={root} className="grid gap-4">

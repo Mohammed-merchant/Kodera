@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Poppins } from "next/font/google";
 
 import { MarketingFooter } from "@/components/marketing/footer";
 import { MarketingNav } from "@/components/marketing/nav";
@@ -17,12 +16,9 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: BRAND.name, description: BRAND.description },
 };
 
-// The brand font (Medium for headings, Regular for text), only on the website.
-const poppins = Poppins({ weight: ["400", "500", "600"], subsets: ["latin"], variable: "--font-poppins" });
-
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`brand-avaaz ${poppins.variable} min-h-screen bg-bg font-sans text-ink [font-kerning:normal]`}>
+    <div className="min-h-screen bg-bg text-ink [font-kerning:normal]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>
       <MarketingNav />
       {/* Each page wraps itself in MarketingMotion: its animations then start only once that

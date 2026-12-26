@@ -3,9 +3,7 @@
 // Top bar: transparent over the hero, a solid edge once the page scrolls. "Open dashboard"
 // for people who are signed in (the readable kd_csrf cookie), "Sign in" for everyone else.
 import { Menu, X } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -23,11 +21,14 @@ const LINKS = [
 const signedIn = () => typeof document !== "undefined" && document.cookie.includes("kd_csrf=");
 
 export function Logo({ className }: { className?: string }) {
-  // Brand guide: icon + lowercase wordmark in Poppins Medium; never stretched or recoloured.
   return (
-    <Link href="/" className={cn("flex items-center gap-2.5 text-ink", className)} aria-label={`${BRAND.name} home`}>
-      <Image src="/brand/avaaz-icon-512.png" alt="" width={34} height={34} priority className="size-[34px] rounded-[9px]" />
-      <span className="text-[24px] font-medium leading-none tracking-[-0.03em]">{BRAND.name.toLowerCase()}</span>
+    <Link href="/" className={cn("flex items-center gap-2 text-ink", className)} aria-label={`${BRAND.name} home`}>
+      <span className="grid size-8 place-items-center rounded-lg bg-ink text-bg" aria-hidden>
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+          <path d="M4 12h1.5M8 8v8M12 5v14M16 8v8M19.5 12H20" />
+        </svg>
+      </span>
+      <span className="font-display text-[22px] leading-none tracking-tight">{BRAND.name}</span>
     </Link>
   );
 }
@@ -36,8 +37,6 @@ export function MarketingNav() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const session = useSyncExternalStore(() => () => {}, signedIn, () => false);
-  // Over the home page's black hero the bar is light-on-dark until the page scrolls.
-  const onDark = usePathname() === "/" && !scrolled && !open;
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8);
     on();
@@ -47,10 +46,9 @@ export function MarketingNav() {
 
   return (
     <header className={cn("fixed inset-x-0 top-0 z-40 transition-[background-color,border-color] duration-300",
-      scrolled || open ? "border-b border-border bg-bg/90 backdrop-blur-md" : "border-b border-transparent",
-      onDark && "text-[#fff8f2] [&_a]:text-[#fff8f2]/80 [&_a:hover]:text-[#fff8f2] [&_button]:text-[#fff8f2]")}>
+      scrolled || open ? "border-b border-border bg-bg/90 backdrop-blur-md" : "border-b border-transparent")}>
       <nav className="mx-auto flex h-16 max-w-[1200px] items-center gap-6 px-5 lg:px-8" aria-label="Main">
-        <Logo className={onDark ? "!text-[#fff8f2]" : undefined} />
+        <Logo />
         <ul className="ml-4 hidden items-center gap-1 lg:flex">
           {LINKS.map((l) => (
             <li key={l.href}>
@@ -59,7 +57,7 @@ export function MarketingNav() {
           ))}
         </ul>
         <div className="ml-auto hidden items-center gap-2 lg:flex">
-          <Button asChild variant="ghost" className={onDark ? "hover:bg-[#fff8f2]/10" : undefined}><Link href={session ? "/app" : "/login"}>{session ? "Open dashboard" : "Sign in"}</Link></Button>
+          <Button asChild variant="ghost"><Link href={session ? "/app" : "/login"}>{session ? "Open dashboard" : "Sign in"}</Link></Button>
           <Button asChild variant="primary"><Link href="/demo">Book a demo</Link></Button>
         </div>
         <button type="button" className="ml-auto grid size-10 place-items-center rounded-md text-ink lg:hidden" aria-expanded={open}

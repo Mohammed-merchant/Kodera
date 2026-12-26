@@ -19,7 +19,7 @@ export default function ContactPage() {
     <MarketingMotion>
       <section className="pb-24 pt-32 lg:pt-40">
         <Container className="grid max-w-3xl gap-10">
-          <SectionHead title="Talk to us." sub="Questions about plans, setup or your account. We reply within one working day." />
+          <SectionHead eyebrow="Contact" title="Talk to us." sub="Questions about plans, setup or your account. We reply within one working day." />
           <ul className="grid gap-3">
             {rows.map(([Icon, label, value, href]) => (
               <li key={label} data-reveal className="flex items-start gap-4 rounded-2xl border border-border bg-surface p-5">
