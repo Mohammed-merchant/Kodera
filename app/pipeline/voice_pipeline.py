@@ -34,7 +34,7 @@ from app.pipeline import greeting as greeting_audio
 from app.pipeline.call_recorder import CallRecorder
 from app.pipeline.prompts import build_greeting, build_system_prompt, language_rule
 from app.pipeline.recording import CallTap
-from app.services import emergency, prompt_builder, reminders
+from app.services import campaigns, emergency, prompt_builder, reminders
 
 log = structlog.get_logger(__name__)
 
@@ -477,6 +477,7 @@ async def run_call(
     tenant_hint: str = "",
     provider: str = "exotel",
     reminder_id: int | None = None,
+    campaign_contact_id: int | None = None,
 ) -> str:
     """Run the agent until the call ends. Returns a short reason for the call log.
 
@@ -539,8 +540,19 @@ async def run_call(
         greeting = reminders.greeting(reminder, settings)
         if agent_config.records(cfg):
             greeting = agent_config.RECORDING_NOTICE + greeting
+    # A campaign call we placed (app/services/campaigns.py): its own opening and task.
+    campaign_call = (
+        await campaigns.call_for(session_factory, campaign_contact_id, call_sid)
+        if campaign_contact_id is not None
+        else None
+    )
+    if campaign_call is not None:
+        greeting = campaign_call.opening
+        if agent_config.records(cfg):
+            greeting = agent_config.RECORDING_NOTICE + greeting
     greeting_pcm = greeting_audio.cached_greeting(greeting)
-    if greeting_pcm is None and reminder is None:  # e.g. new doctor list: spoken live, cached
+    # (one-off reminder / campaign openings are spoken live and never cached)
+    if greeting_pcm is None and reminder is None and campaign_call is None:
         _remember = asyncio.create_task(greeting_audio.remember(settings, greeting))
     filler = greeting_audio.filler(language)
     # Google Sheet / Calendar as set in the dashboard right now (no restart needed).
@@ -554,9 +566,15 @@ async def run_call(
     transfer = emergency.make_transfer(
         booking_settings, cfg, provider=provider, call_sid=call_sid, our_number=called_number
     )
+    # On campaign calls the agent can put the person on the do-not-call list when they ask.
+    opt_out = (
+        campaigns.make_opt_out(session_factory, tenant.id, caller_number)
+        if campaign_call is not None
+        else None
+    )
     tools = build_tools(
         booking_settings, session_factory, caller_number=caller_number, call_sid=call_sid,
-        recorder=recorder, allowed=allowed, transfer=transfer,
+        recorder=recorder, allowed=allowed, transfer=transfer, opt_out=opt_out,
     )  # fmt: skip
     recorder.medical_guard = "no_medical_advice" in compiled.guard_rules
     if tenant.live_version_id:
@@ -575,6 +593,7 @@ async def run_call(
         instructions=compiled.text
         + (emergency.RULE if transfer else emergency.NO_TRANSFER_RULE)
         + (reminders.rule(reminder, settings) if reminder else "")
+        + (campaign_call.rule if campaign_call else "")
         + language_rule(language),
         chat_ctx=chat_ctx,
         tools=tools,

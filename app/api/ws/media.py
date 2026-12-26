@@ -104,6 +104,9 @@ async def media_stream(ws: WebSocket, settings: Annotated[Settings, Depends(get_
                             reminder_id=int(r)
                             if (r := str(params.get("reminder", ""))).isdigit()
                             else None,
+                            campaign_contact_id=int(cc)
+                            if (cc := str(params.get("campaign_contact", ""))).isdigit()
+                            else None,
                             provider="twilio",
                         )
                         await _close_quietly(ws)

@@ -41,6 +41,8 @@ TENANT_PERMISSIONS = frozenset(
         "profile:write",
         "access_log:read",  # who viewed patient data (owners only; app/services/audit.viewed)
         "patient_data:delete",  # erase everything about one patient (owners only)
+        "campaigns:read",  # outbound calling campaigns (app/services/campaigns.py)
+        "campaigns:write",  # create, pause, cancel; the do-not-call list
     }
 )
 

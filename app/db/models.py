@@ -627,3 +627,66 @@ class Subscription(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
+
+
+class Campaign(Base):
+    """An outbound calling campaign: the agent calls a list of numbers (app/services/campaigns.py).
+    Calls go out from a queue, a few at a time, only inside the calling window."""
+
+    __tablename__ = "campaigns"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = _tenant_fk(default=False)
+    name: Mapped[str] = mapped_column(String(120))
+    # What the agent says first ({name} = the contact's name) and what it should do.
+    opening: Mapped[str] = mapped_column(String(400))
+    instructions: Mapped[str] = mapped_column(String(4000), default="")
+    # draft | scheduled | running | paused | completed | cancelled
+    status: Mapped[str] = mapped_column(String(20), default="scheduled")
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The calling window, in the client's time zone: days 0 = Monday ... 6 = Sunday.
+    call_days: Mapped[list[int]] = mapped_column(JsonType, default=lambda: [0, 1, 2, 3, 4, 5])
+    window_start: Mapped[str] = mapped_column(String(5), default="10:00")
+    window_end: Mapped[str] = mapped_column(String(5), default="19:00")
+    max_concurrent: Mapped[int] = mapped_column(Integer, default=1)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=2)
+    retry_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    created_by: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = _created()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CampaignContact(Base):
+    """One number of a campaign, and where it is in the queue."""
+
+    __tablename__ = "campaign_contacts"
+    __table_args__ = (UniqueConstraint("campaign_id", "phone", name="uq_campaign_contact_phone"),)
+
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = _tenant_fk(default=False)
+    campaign_id: Mapped[int] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), index=True
+    )
+    phone: Mapped[str] = mapped_column(String(32))  # E.164
+    name: Mapped[str] = mapped_column(String(100), default="")
+    # pending | calling | completed | no_answer | busy | failed | skipped (do not call)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    last_call_sid: Mapped[str | None] = mapped_column(String(64), index=True)
+    last_called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(200), default="")
+
+
+class DoNotCall(Base):
+    """A number a client's campaigns never call (asked not to be called, or blocked)."""
+
+    __tablename__ = "do_not_call"
+    __table_args__ = (UniqueConstraint("tenant_id", "phone", name="uq_do_not_call_phone"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = _tenant_fk(default=False)
+    phone: Mapped[str] = mapped_column(String(32))  # E.164
+    reason: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = _created()

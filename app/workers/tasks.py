@@ -64,6 +64,13 @@ async def call_reminders(ctx: dict[str, Any]) -> None:
         log.info("reminder_calls_placed", count=placed)
 
 
+async def dispatch_campaigns(ctx: dict[str, Any]) -> None:
+    """Every 20 seconds: place the campaign calls that are due (app/services/campaigns.py)."""
+    from app.services import campaigns
+
+    await campaigns.dispatch(ctx["session_factory"], get_settings(), ctx["event_redis"])
+
+
 async def purge_expired_data(ctx: dict[str, Any]) -> None:
     """Nightly: delete recordings and call details older than each client keeps them."""
     from app.services import retention
@@ -120,6 +127,7 @@ class WorkerSettings:
         cron(save_unsaved_calls, second={0}, run_at_startup=True),  # every minute
         cron(deliver_webhooks, second={30}),  # every minute
         cron(call_reminders, second={45}),  # every minute
+        cron(dispatch_campaigns, second={5, 25, 45}),  # the outbound queue, every 20 seconds
         cron(process_missed_jobs, minute=set(range(0, 60, 5)), second={15}),
         cron(roll_up_yesterday, hour={0}, minute={20}, second={0}),
         cron(purge_expired_data, hour={2}, minute={40}, second={0}),  # every night

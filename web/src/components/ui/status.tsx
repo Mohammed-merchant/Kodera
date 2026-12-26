@@ -66,6 +66,15 @@ const STATUS: Record<string, [Tone, string]> = {
   positive: ["ok", "Positive"],
   neutral: ["neutral", "Neutral"],
   negative: ["err", "Negative"],
+  // outbound campaigns and their numbers
+  scheduled: ["info", "Scheduled"],
+  running: ["accent", "Calling"],
+  pending: ["neutral", "Waiting"],
+  calling: ["accent", "On a call"],
+  no_answer: ["warn", "No answer"],
+  busy: ["warn", "Busy"],
+  failed: ["err", "Failed"],
+  skipped: ["neutral", "Skipped"],
 };
 
 export function StatusBadge({ status, className }: { status: string | null | undefined; className?: string }) {

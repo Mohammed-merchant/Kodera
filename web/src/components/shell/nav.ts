@@ -12,6 +12,7 @@ import {
   Hash,
   Inbox,
   LayoutDashboard,
+  Megaphone,
   Layers,
   Plug,
   Palette,
@@ -70,7 +71,10 @@ export const APP_NAV: NavSection[] = [
   },
   {
     title: "Agent",
-    items: [{ href: "/app/agent", label: "Agent settings", icon: Bot, keywords: "instructions prompt voice greeting" }],
+    items: [
+      { href: "/app/agent", label: "Agent settings", icon: Bot, keywords: "instructions prompt voice greeting" },
+      { href: "/app/campaigns", label: "Campaigns", icon: Megaphone, keywords: "outbound calls list excel csv bulk do not call", permission: "campaigns:read" },
+    ],
   },
   {
     title: "Settings",

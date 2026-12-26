@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     # Off by default: calls only hear the greeting. Turn on to open the audio stream.
     twilio_stream_enabled: bool = False
     # Hard limit per call so a stuck call cannot burn the Twilio balance.
+    # Outbound campaigns (app/services/campaigns.py). CALL_CAPACITY: calls this server takes at
+    # once (the GPU's limit: 2 on a T4, 4 on an L4); OUTBOUND_MAX_CONCURRENT: how many of those
+    # campaigns may use, so incoming calls always find a free line.
+    call_capacity: int = Field(2, ge=1, le=100)
+    outbound_max_concurrent: int = Field(1, ge=0, le=100)
     max_call_seconds: int = 420  # 7 min: a family booking takes several minutes
 
     llm_base_url: str = "http://localhost:8001/v1"

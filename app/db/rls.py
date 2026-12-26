@@ -34,6 +34,9 @@ TENANT_TABLES = (
     "usage_daily",
     "invoices",
     "tool_invocations",
+    "campaigns",  # 0014
+    "campaign_contacts",
+    "do_not_call",
 )
 
 

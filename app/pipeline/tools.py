@@ -50,6 +50,7 @@ def build_tools(
     backend: BookingBackend | None = None,
     allowed: tuple[str, ...] | None = None,
     transfer: Any = None,
+    opt_out: Any = None,
 ) -> list[Any]:
     """transfer: app/services/emergency.make_transfer's function. Given, the agent gets the
     transfer_to_doctor tool whatever the allowed list says (it is a safety feature)."""
@@ -405,6 +406,20 @@ def build_tools(
             "for an ambulance now or go to the nearest emergency room.",
         }
 
+    @guarded
+    async def stop_calling() -> dict[str, Any]:
+        """The person asks not to be called again: never call this number again.
+        Use only when they clearly ask for it."""
+        ok = bool(opt_out) and await opt_out()
+        if recorder is not None:
+            await recorder.add_event(
+                "message", ok=True, name="", message="Asked not to be called again"
+            )
+        return {
+            "ok": ok,
+            "message": "Done. Tell them they will not be called again, and end politely.",
+        }
+
     every = {
         "check_available_slots": check_available_slots,
         "book_appointment": book_appointment,
@@ -420,4 +435,7 @@ def build_tools(
     if transfer is not None:
         names = (*names, "transfer_to_doctor")
     every["transfer_to_doctor"] = transfer_to_doctor
+    if opt_out is not None:  # campaign calls only
+        names = (*names, "stop_calling")
+    every["stop_calling"] = stop_calling
     return [every[n] for n in dict.fromkeys(names) if n in every]

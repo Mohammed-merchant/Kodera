@@ -17,6 +17,7 @@ from app.core.config import Settings, get_settings
 from app.core.exotel_security import require_provider
 from app.core.privacy import mask_number
 from app.core.security import TwilioParams, stream_token, twilio_settings
+from app.services import campaigns
 
 log = structlog.get_logger(__name__)
 
@@ -135,7 +136,7 @@ async def twilio_voice(
     # Calls we place carry ?reminder=<id>&tenant=<slug> in the (signed) webhook URL.
     extra = {
         k: v
-        for k in ("reminder", "tenant")
+        for k in ("reminder", "campaign_contact", "tenant")
         if (v := request.query_params.get(k, "")) and re.fullmatch(r"[a-z0-9-]{1,64}", v)
     }
     return Response(
@@ -168,4 +169,13 @@ async def twilio_status(
         duration_seconds=int(duration_raw) if duration_raw else None,
     )
     log.info("twilio_status_received", call_sid=call_sid, status=status, duplicate=not saved)
+    try:  # a campaign call's result: done, or back in the queue (app/services/campaigns.py)
+        await campaigns.on_call_status(
+            request.app.state.session_factory,
+            call_sid,
+            status,
+            int(duration_raw) if duration_raw else None,
+        )
+    except Exception:
+        log.exception("campaign_status_failed", call_sid=call_sid)
     return Response(status_code=204)
