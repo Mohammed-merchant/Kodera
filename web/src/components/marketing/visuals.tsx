@@ -3,7 +3,7 @@
 // Product pictures for the website, drawn in code (sharp on every screen, always like the real
 // product). Each one animates when it scrolls into view (GSAP + ScrollTrigger); with reduced
 // motion it simply shows its finished state.
-import { BellRing, CalendarCheck2, Check, Lock, PhoneCall, PhoneIncoming, ShieldCheck, Sparkles, UserRoundCheck } from "lucide-react";
+import { BellRing, CalendarCheck2, Check, Lock, PhoneCall, ShieldCheck, Sparkles } from "lucide-react";
 import { useRef } from "react";
 
 import { cn } from "@/lib/cn";
@@ -40,70 +40,141 @@ function breathe(q: (s: string) => Element[]) {
     gsap.fromTo(bar, { scaleY: 0.2 }, { scaleY: gsap.utils.random(0.4, 1), duration: gsap.utils.random(0.25, 0.55), repeat: -1, yoyo: true, ease: "sine.inOut", delay: i * 0.03 }));
 }
 
-// ---------- hero: a phone on a call, with results floating around it ----------
+// ---------- hero: a real phone screen, one call from ring to booking ----------
+// Incoming call -> Avaaz answers (timer, voice, live captions) -> lock screen notifications.
+// Plays as one loop; with reduced motion it shows the call in progress, still.
 
-const CALL = [
-  { who: "agent", text: "Glow Salon, good morning! How can I help?" },
-  { who: "caller", text: "A haircut on Sunday, please." },
-  { who: "agent", text: "Sunday 3 PM with Priya works. Shall I book it?" },
-  { who: "caller", text: "Yes please!" },
+const CAPTIONS = [
+  { who: "Ravi", text: "Hi, can I get a haircut on Sunday?" },
+  { who: "Avaaz", text: "Sure. Sunday at 3 PM with Priya is free. Shall I book it?" },
+  { who: "Ravi", text: "Yes, please." },
+  { who: "Avaaz", text: "Booked. We'll call you on Saturday to remind you." },
 ] as const;
+
+function StatusBar({ time = "9:41" }: { time?: string }) {
+  return (
+    <div className="flex items-center justify-between px-6 pt-3 text-[12px] font-semibold text-white" aria-hidden>
+      <span>{time}</span>
+      <span className="flex items-center gap-1.5">
+        <span className="flex items-end gap-[2px]">{[4, 6, 8, 10].map((h) => <span key={h} className="w-[3px] rounded-sm bg-white" style={{ height: h }} />)}</span>
+        <span className="relative h-[10px] w-[20px] rounded-[3px] border border-white/70"><span className="absolute inset-[1.5px] right-[5px] rounded-[1px] bg-white" /></span>
+      </span>
+    </div>
+  );
+}
 
 export function HeroPhone() {
   const root = useRef<HTMLDivElement>(null);
+  const timer = useRef<HTMLSpanElement>(null);
   useGSAP(() => {
     const mm = gsap.matchMedia();
     mm.add(MOTION_OK, () => {
       const q = gsap.utils.selector(root);
       breathe(q);
-      gsap.from(q("[data-phone]"), { y: 40, autoAlpha: 0, duration: 0.9, ease: "expo.out", delay: 0.2 }); // once
-      const tl = gsap.timeline({ repeat: -1, repeatDelay: 1.2, delay: 0.8 }); // the call, looping
-      q("[data-bubble]").forEach((b, i) => tl.from(b, { autoAlpha: 0, y: 12, scale: 0.96, duration: 0.45 }, i === 0 ? 0 : "+=0.9"));
-      tl.from(q("[data-float='booked']"), { autoAlpha: 0, x: 30, scale: 0.9, duration: 0.6, ease: "back.out(1.6)" }, "+=0.4");
-      tl.from(q("[data-float='lead']"), { autoAlpha: 0, x: -30, scale: 0.9, duration: 0.6, ease: "back.out(1.6)" }, "-=0.2");
-      tl.from(q("[data-float='reminder']"), { autoAlpha: 0, y: 20, scale: 0.9, duration: 0.6, ease: "back.out(1.6)" }, "-=0.2");
-      tl.to({}, { duration: 2.6 });
-      tl.to(q("[data-bubble], [data-float]"), { autoAlpha: 0, duration: 0.4, stagger: 0.03 });
-      // Gentle float, independent of the loop.
-      gsap.to(q("[data-bob]"), { y: -8, duration: 2.4, ease: "sine.inOut", repeat: -1, yoyo: true, stagger: 0.4 });
+      const clock = { s: 0 };
+      const tick = () => { if (timer.current) timer.current.textContent = `0:${String(Math.floor(clock.s)).padStart(2, "0")}`; };
+      gsap.set(q("[data-screen='call'], [data-screen='lock']"), { autoAlpha: 0 });
+      gsap.set(q("[data-caption]"), { autoAlpha: 0, y: 10 });
+      gsap.set(q("[data-note]"), { autoAlpha: 0, y: -30 });
+      const tl = gsap.timeline({ repeat: -1, repeatDelay: 0.6, delay: 0.5 });
+      // 1. Ringing: the avatar pulses, the green button glows, then Avaaz answers.
+      tl.set(clock, { s: 0, onComplete: tick })
+        .fromTo(q("[data-ring]"), { scale: 1, autoAlpha: 0.5 }, { scale: 1.6, autoAlpha: 0, duration: 1, repeat: 2, ease: "power1.out" })
+        .to(q("[data-accept]"), { scale: 1.12, duration: 0.25, yoyo: true, repeat: 1 }, "-=0.4")
+        // 2. On the call: timer runs, captions come one at a time.
+        .to(q("[data-screen='incoming']"), { autoAlpha: 0, duration: 0.35 })
+        .to(q("[data-screen='call']"), { autoAlpha: 1, duration: 0.35 }, "<")
+        .to(clock, { s: 24, duration: 10.5, ease: "none", onUpdate: tick }, "<");
+      q("[data-caption]").forEach((c, i) => {
+        tl.to(c, { autoAlpha: 1, y: 0, duration: 0.4 }, i === 0 ? "<0.6" : ">1.9");
+        if (i > 0) tl.to(q("[data-caption]")[i - 1], { autoAlpha: 0, y: -10, duration: 0.3 }, "<");
+      });
+      // 3. Call ends: the lock screen, and what happened arrives as notifications.
+      tl.to({}, { duration: 1.6 })
+        .to(q("[data-screen='call']"), { autoAlpha: 0, duration: 0.4 })
+        .to(q("[data-screen='lock']"), { autoAlpha: 1, duration: 0.4 }, "<")
+        .to(q("[data-note]"), { autoAlpha: 1, y: 0, duration: 0.55, ease: "back.out(1.5)", stagger: 0.9 })
+        .to({}, { duration: 2.6 })
+        .to(q("[data-screen='lock']"), { autoAlpha: 0, duration: 0.4 })
+        .set(q("[data-note]"), { autoAlpha: 0, y: -30 })
+        .set(q("[data-caption]"), { autoAlpha: 0, y: 10 })
+        .to(q("[data-screen='incoming']"), { autoAlpha: 1, duration: 0.4 });
     });
     return () => mm.revert();
   }, { scope: root });
 
   return (
-    <div ref={root} className="relative mx-auto w-full max-w-[540px] py-4" role="img" aria-label="The AI agent answering a call and booking an appointment">
-      <div data-phone className="relative mx-auto w-[300px] rounded-[44px] border-[10px] border-ink bg-ink shadow-[0_40px_80px_-30px_rgb(22_23_26/0.45)]">
-        <div className="absolute left-1/2 top-2 z-10 h-5 w-24 -translate-x-1/2 rounded-full bg-ink" aria-hidden />
-        <div className="overflow-hidden rounded-[34px] bg-surface">
-          <div className="grid justify-items-center gap-2 bg-surface-2 px-5 pb-4 pt-10">
-            <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent-text"><PhoneIncoming className="size-5" /></span>
-            <span className="text-md font-semibold text-ink">Glow Salon</span>
-            <span className="flex items-center gap-1.5 text-xs text-ok"><span className="size-1.5 animate-pulse rounded-full bg-ok" />AI answering · 0:24</span>
-            <Wave />
+    <div ref={root} className="relative mx-auto w-[300px]" role="img"
+      aria-label="A call to Glow Salon: Avaaz answers, books Sunday at 3 PM and sends the booking as a notification">
+      <div className="relative h-[600px] rounded-[50px] bg-[#1c1c1f] p-[10px] shadow-[0_50px_100px_-40px_rgb(22_23_26/0.55),inset_0_0_0_2px_#3a3a3f]">
+        <div className="relative h-full overflow-hidden rounded-[40px] bg-[#101012]">
+          <div className="absolute left-1/2 top-[10px] z-30 h-[26px] w-[92px] -translate-x-1/2 rounded-full bg-black" aria-hidden />
+
+          {/* 1. Incoming */}
+          <div data-screen="incoming" className="absolute inset-0 grid motion-reduce:hidden grid-rows-[auto_1fr_auto] bg-[radial-gradient(120%_70%_at_50%_0%,#3b2a23,#101012_70%)]">
+            <StatusBar />
+            <div className="grid content-start justify-items-center gap-2 pt-16 text-center text-white">
+              <span className="text-[13px] text-white/60">Glow Salon · incoming</span>
+              <span className="relative mt-3 grid size-20 place-items-center rounded-full bg-[#6b5a50] text-2xl font-medium">
+                <span data-ring className="absolute inset-0 rounded-full border-2 border-white/60" aria-hidden />RS
+              </span>
+              <span className="mt-2 text-[26px] font-medium tracking-tight">Ravi Shah</span>
+              <span className="text-[14px] text-white/60">mobile</span>
+              <span className="mt-4 rounded-full bg-white/10 px-3 py-1 text-[12px] text-white/80">Avaaz will answer</span>
+            </div>
+            <div className="flex justify-between px-10 pb-14" aria-hidden>
+              <span className="grid justify-items-center gap-2 text-[12px] text-white/70"><span className="grid size-16 place-items-center rounded-full bg-[#ff3b30]"><PhoneCall className="size-6 rotate-[135deg] text-white" /></span>Decline</span>
+              <span className="grid justify-items-center gap-2 text-[12px] text-white/70"><span data-accept className="grid size-16 place-items-center rounded-full bg-[#34c759]"><PhoneCall className="size-6 text-white" /></span>Accept</span>
+            </div>
           </div>
-          <div className="grid min-h-[260px] content-start gap-2 p-4">
-            {CALL.map((t, i) => (
-              <p key={i} data-bubble className={cn("max-w-[88%] rounded-2xl px-3 py-2 text-[13px] leading-snug",
-                t.who === "agent" ? "justify-self-start rounded-bl-sm bg-sunken text-ink" : "justify-self-end rounded-br-sm bg-ink text-bg")}>{t.text}</p>
-            ))}
+
+          {/* 2. On the call */}
+          <div data-screen="call" className="absolute inset-0 grid grid-rows-[auto_auto_1fr_auto] bg-[#101012]">
+            <StatusBar />
+            <div className="grid justify-items-center gap-1 pt-14 text-center text-white">
+              <span className="text-[24px] font-medium tracking-tight">Ravi Shah</span>
+              <span className="text-[14px] tabular-nums text-white/60"><span ref={timer}>0:07</span> · Avaaz</span>
+              <Wave bars={26} className="mt-6 h-12" />
+            </div>
+            <div className="relative mx-4 h-[112px] self-end">
+              {CAPTIONS.map((c, i) => (
+                <div key={i} data-caption className={cn("absolute inset-x-0 bottom-0 rounded-2xl bg-white/[0.08] p-4 text-white", i > 0 && "motion-reduce:hidden")}>
+                  <span className="block text-[12px] text-white/55">{c.who}</span>
+                  <span className="mt-1 block text-[15px] leading-snug">{c.text}</span>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-y-3 px-8 pb-10 pt-8 text-center text-[11px] text-white/60" aria-hidden>
+              {["mute", "keypad", "speaker"].map((l) => (
+                <span key={l} className="grid justify-items-center gap-1.5"><span className="size-12 rounded-full bg-white/10" />{l}</span>
+              ))}
+              <span className="col-start-2 grid justify-items-center"><span className="grid size-14 place-items-center rounded-full bg-[#ff3b30]"><PhoneCall className="size-5 rotate-[135deg] text-white" /></span></span>
+            </div>
+          </div>
+
+          {/* 3. After the call: lock screen */}
+          <div data-screen="lock" className="absolute inset-0 motion-reduce:hidden bg-[radial-gradient(90%_60%_at_30%_10%,#ff8a3d55,transparent_60%),linear-gradient(160deg,#2a2320,#101012)]">
+            <StatusBar />
+            <div className="grid justify-items-center pt-12 text-white">
+              <span className="text-[13px] text-white/70">Sunday, 12 January</span>
+              <span className="text-[64px] font-light leading-none tracking-tight">9:42</span>
+            </div>
+            <div className="mt-8 grid gap-2 px-3">
+              {[
+                { title: "Appointment booked", body: "Ravi Shah, Sunday 3 PM", icon: <CalendarCheck2 className="size-4" /> },
+                { title: "Reminder call scheduled", body: "Ravi will get a call on Saturday", icon: <BellRing className="size-4" /> },
+              ].map((n) => (
+                <div key={n.title} data-note className="flex gap-3 rounded-[20px] bg-white/[0.14] p-3 text-white backdrop-blur-md">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-accent text-accent-ink">{n.icon}</span>
+                  <span className="grid min-w-0 leading-tight">
+                    <span className="flex justify-between gap-2 text-[13px] font-semibold"><span className="truncate">{n.title}</span><span className="font-normal text-white/50">now</span></span>
+                    <span className="truncate text-[13px] text-white/80">{n.body}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
-      <FloatCard data-float="booked" className="right-0 top-12" icon={<CalendarCheck2 />} tone="ok" title="Booked" sub="Sun · 3:00 PM · Priya" />
-      <FloatCard data-float="lead" className="left-0 top-36 hidden sm:block" icon={<UserRoundCheck />} tone="info" title="New customer" sub="Saved to contacts" />
-      <FloatCard data-float="reminder" className="bottom-10 left-2 hidden sm:block" icon={<BellRing />} tone="accent" title="Reminder call" sub="Sat · 3:00 PM" />
-    </div>
-  );
-}
-
-const TONE = { ok: "bg-ok-soft text-ok", info: "bg-info-soft text-info", accent: "bg-accent-soft text-accent-text" } as const;
-
-function FloatCard({ className, icon, title, sub, tone, ...rest }: { className?: string; icon: React.ReactNode; title: string; sub: string; tone: keyof typeof TONE; "data-float": string }) {
-  return (
-    <div {...rest} className={cn("absolute z-20", className)}>
-      <div data-bob className="flex items-center gap-3 rounded-2xl border border-border bg-surface/95 px-4 py-3 shadow-[var(--shadow-float)] backdrop-blur">
-        <span className={cn("grid size-9 place-items-center rounded-xl [&_svg]:size-4", TONE[tone])}>{icon}</span>
-        <span className="grid leading-tight"><span className="text-sm font-semibold text-ink">{title}</span><span className="text-xs text-ink-3">{sub}</span></span>
       </div>
     </div>
   );
