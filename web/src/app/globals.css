@@ -213,3 +213,43 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* The public website (avaaz.io) wears the Avaaz brand: Voice Orange, Signal Black, Warm White
+   and Poppins. Scoped here so the dashboards keep their own look. Brand rule: no small orange
+   text on light backgrounds, so --accent-text is Signal Black and orange is kept for fills,
+   icons and large type; text on orange is Signal Black, as in the logo. */
+.brand-avaaz {
+  --accent: #ff6a13;
+  --accent-hover: #e85e0c;
+  --accent-soft: #ffe8d9;
+  --accent-ink: #0b0b0d;
+  --accent-text: #0b0b0d;
+  --ink: #0b0b0d;
+  --bg: #fff8f2;
+  --surface: #ffffff;
+  --surface-2: #fffbf7;
+  --sunken: #f8efe7;
+  --border: #efe4da;
+  --border-strong: #dccbbd;
+  --font-geist: var(--font-poppins);
+  --font-instrument-serif: var(--font-poppins);
+}
+.dark .brand-avaaz {
+  --accent: #ff6a13;
+  --accent-hover: #ff8540;
+  --accent-soft: #3a1a08;
+  --accent-ink: #0b0b0d;
+  --accent-text: #ff8a4c;
+  --bg: #0b0b0d;
+}
+.brand-avaaz .font-display {
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  /* Poppins' descenders (g, y, p) need the room: the line-by-line reveal clips each line. */
+  line-height: 1.12 !important;
+}
+
+@keyframes fade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

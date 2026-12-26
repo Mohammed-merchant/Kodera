@@ -1,116 +1,120 @@
-// Building blocks shared by the marketing pages. Server components: the motion comes from data
-// attributes picked up by MarketingMotion.
-import { Check } from "lucide-react";
+// Building blocks shared by the website's pages. Quiet on purpose: no labels above headings,
+// no card grids, no motion of their own (the home hero carries the one animated moment).
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 export function Container({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn("mx-auto w-full max-w-[1200px] px-5 lg:px-8", className)}>{children}</div>;
+  return <div className={cn("mx-auto w-full max-w-[1180px] px-6 lg:px-10", className)}>{children}</div>;
 }
 
-export function Eyebrow({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-sm text-ink-2">
-      <span className="size-1.5 rounded-full bg-accent" aria-hidden />{children}
-    </span>
-  );
-}
-
-export function SectionHead({ eyebrow, title, sub, center }: { eyebrow?: string; title: string; sub?: string; center?: boolean }) {
+export function SectionHead({ title, sub, center }: { title: string; sub?: string; center?: boolean }) {
   return (
     <div className={cn("grid max-w-2xl gap-4", center && "mx-auto justify-items-center text-center")}>
-      {eyebrow && <div data-reveal><Eyebrow>{eyebrow}</Eyebrow></div>}
-      <h2 data-split className="font-display text-[clamp(2.1rem,4.4vw,3.5rem)] leading-[1.05] tracking-tight text-ink">{title}</h2>
-      {sub && <p data-reveal className="text-md text-ink-2 lg:text-lg">{sub}</p>}
+      <h2 className="font-display text-[clamp(2rem,4vw,3.25rem)] text-ink">{title}</h2>
+      {sub && <p className="text-lg leading-relaxed text-ink-3">{sub}</p>}
     </div>
   );
 }
 
 // The plans as the platform bills them (app/services/usage.py DEFAULT_PLANS).
 export const PLANS = [
-  { key: "starter", name: "Starter", price: "₹4,999", minutes: "1,000", calls: "2", extra: "₹6", best: "Small businesses with one line",
-    perks: ["Every feature included", "1,000 minutes of calls", "E-mail support"] },
-  { key: "growth", name: "Growth", price: "₹14,999", minutes: "4,000", calls: "5", extra: "₹5", best: "Busy businesses and multiple staff", featured: true,
-    perks: ["Every feature included", "5 calls answered at the same time", "Priority e-mail support"] },
-  { key: "enterprise", name: "Enterprise", price: "₹49,999", minutes: "15,000", calls: "20", extra: "₹4", best: "Hospitals, chains and call-heavy teams",
-    perks: ["Every feature included", "20 calls answered at the same time", "Custom agent behaviour", "Guided onboarding"] },
+  { key: "starter", name: "Starter", price: "₹4,999", minutes: "1,000", calls: "2", extra: "₹6", best: "One location, one line" },
+  { key: "growth", name: "Growth", price: "₹14,999", minutes: "4,000", calls: "5", extra: "₹5", best: "Busy teams", featured: true },
+  { key: "enterprise", name: "Enterprise", price: "₹49,999", minutes: "15,000", calls: "20", extra: "₹4", best: "Hospitals and chains" },
 ];
 
-export function PricingCards() {
+const ROWS: [string, (p: (typeof PLANS)[number]) => string][] = [
+  ["Minutes a month", (p) => p.minutes],
+  ["Calls answered at once", (p) => p.calls],
+  ["Extra minutes", (p) => `${p.extra} each`],
+  ["Booking, reminders, campaigns", () => "Included"],
+  ["Recordings and transcripts", () => "Included"],
+];
+
+/** Plans side by side: what changes between them is a few numbers, so a table says it best. */
+export function PricingTable() {
   return (
-    <div className="grid gap-5 lg:grid-cols-3">
-      {PLANS.map((p) => (
-        <article key={p.key} data-reveal className={cn("relative grid content-start gap-6 rounded-2xl border bg-surface p-7",
-          p.featured ? "border-ink shadow-[var(--shadow-float)]" : "border-border")}>
-          {p.featured && <span className="absolute -top-3 left-7 rounded-full bg-ink px-3 py-1 text-xs font-medium text-bg">Most popular</span>}
-          <div className="grid gap-1">
-            <h3 className="text-lg font-semibold text-ink">{p.name}</h3>
-            <p className="text-base text-ink-3">{p.best}</p>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-display text-[3rem] leading-none text-ink">{p.price}</span>
-            <span className="text-base text-ink-3">/ month</span>
-          </div>
-          <dl className="grid grid-cols-3 gap-3 rounded-xl bg-sunken p-4 text-center">
-            <div><dt className="text-xs text-ink-3">Minutes</dt><dd className="font-mono text-md text-ink">{p.minutes}</dd></div>
-            <div><dt className="text-xs text-ink-3">At once</dt><dd className="font-mono text-md text-ink">{p.calls}</dd></div>
-            <div><dt className="text-xs text-ink-3">Extra / min</dt><dd className="font-mono text-md text-ink">{p.extra}</dd></div>
-          </dl>
-          <ul className="grid gap-2.5">
-            {p.perks.map((perk) => (
-              <li key={perk} className="flex gap-2.5 text-base text-ink-2"><Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden />{perk}</li>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] border-collapse text-left">
+        <caption className="sr-only">Plans and what they include</caption>
+        <thead>
+          <tr>
+            <th className="w-[34%]" />
+            {PLANS.map((p) => (
+              <th key={p.key} scope="col" className={cn("px-5 pb-6 align-bottom font-normal", p.featured && "rounded-t-2xl bg-ink text-bg")}>
+                <span className={cn("block pt-6 text-sm", p.featured ? "text-bg/60" : "text-ink-3")}>{p.best}</span>
+                <span className="mt-1 block text-xl font-medium">{p.name}</span>
+                <span className="mt-3 block text-[2rem] font-medium leading-none tracking-tight">{p.price}</span>
+                <span className={cn("block text-sm", p.featured ? "text-bg/60" : "text-ink-3")}>a month</span>
+              </th>
             ))}
-          </ul>
-          <Button asChild size="lg" variant={p.featured ? "primary" : "secondary"} className="mt-auto">
-            <Link href={`/demo?plan=${p.key}`}>Book a demo</Link>
-          </Button>
-        </article>
-      ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ROWS.map(([label, value]) => (
+            <tr key={label} className="border-t border-border">
+              <th scope="row" className="py-4 pr-4 text-base font-normal text-ink-2">{label}</th>
+              {PLANS.map((p) => (
+                <td key={p.key} className={cn("px-5 py-4 text-base tabular-nums", p.featured ? "bg-ink text-bg" : "text-ink")}>{value(p)}</td>
+              ))}
+            </tr>
+          ))}
+          <tr>
+            <td />
+            {PLANS.map((p) => (
+              <td key={p.key} className={cn("px-5 pb-6 pt-2", p.featured && "rounded-b-2xl bg-ink")}>
+                <Button asChild variant={p.featured ? "primary" : "secondary"} className="w-full">
+                  <Link href={`/demo?plan=${p.key}`}>Book a demo</Link>
+                </Button>
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 }
 
 export const FAQS = [
-  { q: "Does it sound like a robot?", a: "No. A natural voice that listens, waits its turn and keeps answers short." },
-  { q: "Which languages?", a: "English, Hindi and Gujarati. It replies in the caller's language." },
-  { q: "Can I keep my number?", a: "Yes. Forward your number to your AI line, or get a new one." },
-  { q: "What if a caller needs a person?", a: "It takes a message for a callback. Emergencies go straight to your phone." },
-  { q: "Is my data safe?", a: "Encrypted, access-logged and deleted on your schedule. Built to HIPAA standards." },
+  { q: "Does it sound like a robot?", a: "No. It speaks in a natural voice, waits for the caller to finish and keeps its answers short." },
+  { q: "Which languages does it speak?", a: "English, Hindi and Gujarati. It answers in the language the caller uses." },
+  { q: "Can I keep my number?", a: "Yes. Forward your existing number to Avaaz, or take a new one from us." },
+  { q: "What happens when someone needs a person?", a: "Avaaz takes a message for a callback. Emergencies go straight to the phone you choose." },
+  { q: "Is my customers' data safe?", a: "Recordings are encrypted, every look at them is logged, and old data is deleted on the schedule you set." },
 ];
 
 export function Faq() {
   return (
-    <div className="mx-auto grid max-w-3xl divide-y divide-border rounded-2xl border border-border bg-surface">
+    <div className="divide-y divide-border border-y border-border">
       {FAQS.map((f) => (
-        <details key={f.q} data-reveal className="group px-6 py-5 [&_summary::-webkit-details-marker]:hidden">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-md font-medium text-ink">
+        <details key={f.q} className="group py-6 [&_summary::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-lg font-medium text-ink">
             {f.q}
-            <span className="grid size-7 shrink-0 place-items-center rounded-full border border-border text-ink-3 transition-transform duration-300 group-open:rotate-45" aria-hidden>+</span>
+            <span className="relative size-4 shrink-0" aria-hidden>
+              <span className="absolute inset-x-0 top-1/2 h-[1.5px] -translate-y-1/2 bg-ink" />
+              <span className="absolute inset-y-0 left-1/2 w-[1.5px] -translate-x-1/2 bg-ink transition-transform duration-300 group-open:scale-y-0" />
+            </span>
           </summary>
-          <p className="mt-3 text-base leading-relaxed text-ink-2">{f.a}</p>
+          <p className="mt-3 max-w-2xl text-md leading-relaxed text-ink-3">{f.a}</p>
         </details>
       ))}
     </div>
   );
 }
 
-export function CtaBand({ title = "Ready when your phone rings.", sub }: { title?: string; sub?: string }) {
+/** The closing ask, on Voice Orange with Signal Black (the guide's "on orange" version). */
+export function CtaBand({ title = "Your phone is ringing somewhere right now.", sub }: { title?: string; sub?: string }) {
   return (
-    <section className="py-20 lg:py-28">
-      <Container>
-        <div className="relative overflow-hidden rounded-3xl bg-ink px-6 py-16 text-center text-bg lg:px-16 lg:py-20">
-          <div className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-accent/30 blur-3xl" data-parallax="0.3" aria-hidden />
-          <div className="pointer-events-none absolute -bottom-32 -left-16 size-80 rounded-full bg-accent/20 blur-3xl" data-parallax="0.15" aria-hidden />
-          <div className="relative mx-auto grid max-w-2xl justify-items-center gap-6">
-            <h2 data-split className="font-display text-[clamp(2.2rem,4.6vw,3.75rem)] leading-[1.05] tracking-tight">{title}</h2>
-            <p data-reveal className="text-md text-bg/75 lg:text-lg">{sub ?? "Free 20-minute demo. Hear it answer for your business."}</p>
-            <div data-reveal className="flex flex-wrap justify-center gap-3">
-              <Button asChild size="lg" variant="primary"><Link href="/demo">Book a free demo</Link></Button>
-              <Button asChild size="lg" className="border-bg/20 bg-transparent text-bg hover:border-bg/40 hover:bg-bg/10"><Link href="/pricing">See pricing</Link></Button>
-            </div>
-          </div>
+    <section className="bg-accent text-accent-ink">
+      <Container className="grid gap-8 py-20 lg:grid-cols-[1.4fr_1fr] lg:items-end lg:py-28">
+        <h2 className="font-display text-[clamp(2.25rem,5vw,4rem)]">{title}</h2>
+        <div className="grid gap-5 lg:justify-items-end">
+          <p className="max-w-sm text-lg lg:text-right">{sub ?? "Book a 20-minute demo and hear Avaaz answer for your business."}</p>
+          <Button asChild size="lg" className="border-ink bg-ink text-bg hover:border-ink hover:bg-ink/85">
+            <Link href="/demo">Book a demo</Link>
+          </Button>
         </div>
       </Container>
     </section>

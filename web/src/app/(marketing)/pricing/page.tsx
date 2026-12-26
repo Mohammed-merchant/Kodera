@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { MarketingMotion } from "@/components/marketing/motion";
-import { Container, CtaBand, Faq, PricingCards, SectionHead } from "@/components/marketing/sections";
+import { Container, CtaBand, Faq, PricingTable, SectionHead } from "@/components/marketing/sections";
 import { BRAND } from "@/content/brand";
 
 export const metadata: Metadata = {
@@ -20,9 +20,9 @@ export default function PricingPage() {
     <MarketingMotion>
       <section className="pb-16 pt-32 lg:pt-40">
         <Container className="grid gap-14">
-          <SectionHead center eyebrow="Pricing" title="Pay for minutes, not for people."
+          <SectionHead center title="Pay for minutes, not for people."
             sub="Every plan has every feature. Start with a free trial of 100 minutes, then pick the plan that fits your calls." />
-          <PricingCards />
+          <PricingTable />
           <div data-reveal className="grid gap-6 rounded-2xl border border-border bg-surface p-8">
             <h2 className="text-lg font-semibold text-ink">Included in every plan</h2>
             <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">

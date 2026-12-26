@@ -17,7 +17,7 @@ export default function IndustriesPage() {
     <MarketingMotion>
       <section className="pb-16 pt-32 lg:pt-40">
         <Container className="grid gap-14">
-          <SectionHead eyebrow="Industries" title="One agent. Shaped for your business."
+          <SectionHead title="One agent. Shaped for your business."
             sub="Describe your services, hours and prices in plain words: the agent answers with them. Here is how it works for different businesses." />
           <div className="grid gap-4 md:grid-cols-2">
             {INDUSTRIES.map((i) => (

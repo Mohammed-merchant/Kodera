@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { DemoForm } from "@/components/marketing/demo-form";
 import { MarketingMotion } from "@/components/marketing/motion";
-import { Container, Eyebrow } from "@/components/marketing/sections";
+import { Container } from "@/components/marketing/sections";
 import { BRAND } from "@/content/brand";
 
 export const metadata: Metadata = {
@@ -19,7 +19,6 @@ export default function DemoPage() {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(50%_50%_at_20%_10%,var(--accent-soft),transparent_70%)]" aria-hidden />
       <Container className="relative grid items-start gap-12 lg:grid-cols-[1fr_1.1fr]">
         <div className="grid content-start justify-items-start gap-7 lg:sticky lg:top-28">
-          <div data-reveal><Eyebrow>Free demo</Eyebrow></div>
           <h1 data-split data-split-now className="font-display text-[clamp(2.6rem,5vw,4.2rem)] leading-[1.02] tracking-tight text-ink">Hear it answer for your business.</h1>
           <p data-reveal className="max-w-md text-md text-ink-2 lg:text-lg">In 20 minutes we set up an agent with your business details and you call it yourself.</p>
           <ul className="grid gap-4">

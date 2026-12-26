@@ -21,7 +21,7 @@
 
 	# The dashboards (Next.js). Only these paths go to it; everything else, including /api,
 	# the carrier webhooks and the old /dashboard, stays on FastAPI as before.
-	@web path / /pricing /demo /checkout /refund /contact /industries /industries/* /privacy /terms /robots.txt /sitemap.xml /login /forgot-password /reset-password /invite /admin /admin/* /app /app/* /_next/* /icon.svg /favicon.ico
+	@web path / /pricing /demo /checkout /refund /contact /brand/* /icon.png /industries /industries/* /privacy /terms /robots.txt /sitemap.xml /login /forgot-password /reset-password /invite /admin /admin/* /app /app/* /_next/* /icon.svg /favicon.ico
 	handle @web {
 		reverse_proxy web:3000
 	}
