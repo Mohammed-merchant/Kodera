@@ -48,7 +48,7 @@ export const INDUSTRIES: Industry[] = [
     short: "Qualifies buyers and books site visits from every enquiry.",
     icon: Building2,
     headline: "Turn every property enquiry into a site visit.",
-    sub: "Buyers call about a listing at any hour. Answoro asks the right questions, notes budget and timing, and books the visit before they call the next agent.",
+    sub: "Buyers call about a listing at any hour. Avaaz asks the right questions, notes budget and timing, and books the visit before they call the next agent.",
     pains: ["Leads from portals call when your team is out on site visits", "Agents spend hours on calls that never buy", "Callers hang up when they reach voicemail"],
     jobs: [
       { title: "Qualifies every lead", body: "Asks about budget, location, size and timing, and saves the answers." },
@@ -71,7 +71,7 @@ export const INDUSTRIES: Industry[] = [
     short: "Takes table bookings and answers the questions callers always ask.",
     icon: UtensilsCrossed,
     headline: "Book every table, even in the dinner rush.",
-    sub: "During service nobody has time for the phone. Answoro takes reservations and answers questions on timings, menu and parking, so the floor team can serve.",
+    sub: "During service nobody has time for the phone. Avaaz takes reservations and answers questions on timings, menu and parking, so the floor team can serve.",
     pains: ["The phone rings during the busiest hour", "Bookings get lost on paper", "The same five questions all day long"],
     jobs: [
       { title: "Table reservations", body: "Takes the date, time, party size and name, and confirms them." },
@@ -94,7 +94,7 @@ export const INDUSTRIES: Industry[] = [
     short: "Fills the appointment book while your team is with clients.",
     icon: Scissors,
     headline: "Your appointment book, filled by phone.",
-    sub: "Stylists can't answer the phone with scissors in hand. Answoro books services, reschedules, and reminds clients, so chairs stay full.",
+    sub: "Stylists can't answer the phone with scissors in hand. Avaaz books services, reschedules, and reminds clients, so chairs stay full.",
     pains: ["Calls come in while every stylist is busy", "Clients forget appointments", "Weekend calls go unanswered"],
     jobs: [
       { title: "Books services", body: "Knows your services and durations, and offers real free times." },
@@ -117,7 +117,7 @@ export const INDUSTRIES: Industry[] = [
     short: "Books service slots and test drives, and answers status calls.",
     icon: Car,
     headline: "Book service slots without tying up the workshop.",
-    sub: "Customers call to book a service, ask about a repair or a test drive. Answoro handles the booking and takes a message for everything else.",
+    sub: "Customers call to book a service, ask about a repair or a test drive. Avaaz handles the booking and takes a message for everything else.",
     pains: ["Advisors are on the workshop floor", "Test drive enquiries go cold", "Calls pile up first thing in the morning"],
     jobs: [
       { title: "Service bookings", body: "Collects the car, the problem and a convenient slot." },
@@ -140,7 +140,7 @@ export const INDUSTRIES: Industry[] = [
     short: "Takes new-client enquiries and books consultations.",
     icon: Scale,
     headline: "Never miss a new client between meetings.",
-    sub: "While you're in court or with a client, Answoro answers, learns what the caller needs and books a consultation, so no enquiry goes to another firm.",
+    sub: "While you're in court or with a client, Avaaz answers, learns what the caller needs and books a consultation, so no enquiry goes to another firm.",
     pains: ["You can't take calls in meetings", "New clients won't leave a voicemail", "Admin time spent on first calls"],
     jobs: [
       { title: "New-client intake", body: "Notes the matter, urgency and contact details." },
@@ -163,7 +163,7 @@ export const INDUSTRIES: Industry[] = [
     short: "Answers booking enquiries and guest questions around the clock.",
     icon: Hotel,
     headline: "A front desk that never sleeps.",
-    sub: "Guests call from every time zone. Answoro answers questions on rooms, check-in and directions, and passes booking requests to your team.",
+    sub: "Guests call from every time zone. Avaaz answers questions on rooms, check-in and directions, and passes booking requests to your team.",
     pains: ["Night calls go unanswered", "Reception is busy with check-ins", "Guests ask the same questions"],
     jobs: [
       { title: "Booking enquiries", body: "Takes dates, guests and room type for your team to confirm." },
@@ -186,7 +186,7 @@ export const INDUSTRIES: Industry[] = [
     short: "Answers admission enquiries and books campus visits.",
     icon: GraduationCap,
     headline: "Answer every admission enquiry.",
-    sub: "In admission season the phone never stops. Answoro answers questions on courses, fees and timings, and books counselling sessions.",
+    sub: "In admission season the phone never stops. Avaaz answers questions on courses, fees and timings, and books counselling sessions.",
     pains: ["Hundreds of calls in admission season", "Parents call after office hours", "Counsellors repeat the same answers"],
     jobs: [
       { title: "Course and fee questions", body: "Answers with your own information." },
