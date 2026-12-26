@@ -4,7 +4,6 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { BRAND } from "@/content/brand";
 import { cn } from "@/lib/cn";
 
 export function Container({ className, children }: { className?: string; children: React.ReactNode }) {
@@ -65,9 +64,8 @@ export function PricingCards() {
             ))}
           </ul>
           <Button asChild size="lg" variant={p.featured ? "primary" : "secondary"} className="mt-auto">
-            <Link href={`/checkout?plan=${p.key}`}>Start with {p.name}</Link>
+            <Link href={`/demo?plan=${p.key}`}>Book a demo</Link>
           </Button>
-          <Link href={`/demo?plan=${p.key}`} className="-mt-3 text-center text-sm text-ink-3 underline-offset-4 hover:text-ink hover:underline">or book a free demo first</Link>
         </article>
       ))}
     </div>
@@ -75,13 +73,11 @@ export function PricingCards() {
 }
 
 export const FAQS = [
-  { q: "Does it sound like a robot?", a: `No. ${BRAND.name} speaks in a natural voice, waits for the caller to finish, and answers in short, clear sentences.` },
-  { q: "Which languages does it speak?", a: "English, Hindi and Gujarati. It replies in the language the caller uses." },
-  { q: "Can I keep my business number?", a: "Yes. Forward your existing number to your AI line, or get a new number from us. Calls reach the agent within seconds." },
-  { q: "What if a caller needs a real person?", a: "The agent notes the request and your team gets a callback message. Urgent calls, such as a medical emergency, move straight to the phone number you choose." },
-  { q: "Does it work for my industry?", a: "Yes. You describe your business, services, hours and prices in plain words, and the agent answers with them. We have ready templates for clinics, real estate and restaurants, and a general one for everything else." },
-  { q: "How is my customers' data protected?", a: "Recordings and stored secrets are encrypted, every sign-in can use two-step codes, the dashboard signs out when idle, every look at a recording is logged, and you choose how long data is kept. It is designed to HIPAA standards." },
-  { q: "How long does setup take?", a: "You can go live the same day: fill in your business details in the dashboard, connect your number, and make a test call." },
+  { q: "Does it sound like a robot?", a: "No. A natural voice that listens, waits its turn and keeps answers short." },
+  { q: "Which languages?", a: "English, Hindi and Gujarati. It replies in the caller's language." },
+  { q: "Can I keep my number?", a: "Yes. Forward your number to your AI line, or get a new one." },
+  { q: "What if a caller needs a person?", a: "It takes a message for a callback. Emergencies go straight to your phone." },
+  { q: "Is my data safe?", a: "Encrypted, access-logged and deleted on your schedule. Built to HIPAA standards." },
 ];
 
 export function Faq() {
@@ -100,7 +96,7 @@ export function Faq() {
   );
 }
 
-export function CtaBand({ title = "Stop missing calls. Start winning customers.", sub }: { title?: string; sub?: string }) {
+export function CtaBand({ title = "Ready when your phone rings.", sub }: { title?: string; sub?: string }) {
   return (
     <section className="py-20 lg:py-28">
       <Container>
@@ -109,7 +105,7 @@ export function CtaBand({ title = "Stop missing calls. Start winning customers."
           <div className="pointer-events-none absolute -bottom-32 -left-16 size-80 rounded-full bg-accent/20 blur-3xl" data-parallax="0.15" aria-hidden />
           <div className="relative mx-auto grid max-w-2xl justify-items-center gap-6">
             <h2 data-split className="font-display text-[clamp(2.2rem,4.6vw,3.75rem)] leading-[1.05] tracking-tight">{title}</h2>
-            <p data-reveal className="text-md text-bg/75 lg:text-lg">{sub ?? `Hear ${BRAND.name} answer a call for your business in a free 20-minute demo.`}</p>
+            <p data-reveal className="text-md text-bg/75 lg:text-lg">{sub ?? "Free 20-minute demo. Hear it answer for your business."}</p>
             <div data-reveal className="flex flex-wrap justify-center gap-3">
               <Button asChild size="lg" variant="primary"><Link href="/demo">Book a free demo</Link></Button>
               <Button asChild size="lg" className="border-bg/20 bg-transparent text-bg hover:border-bg/40 hover:bg-bg/10"><Link href="/pricing">See pricing</Link></Button>
